@@ -29,7 +29,7 @@
 .tv .lantern{width:4.6rem;top:0;inset-inline-start:16.5%}.tv .lantern+.lantern{width:3.6rem;inset-inline:9% auto}
 .tv .stage{max-width:none;width:100%;margin:0;grid-template-columns:1fr 46rem 1fr;gap:2rem}
 .tv .stage>.mascot{max-width:none;width:auto;height:21rem;justify-self:center}
-.tv .plate{padding-bottom:1.6rem}.tv .plate>p{display:none}.tv .plate h1{font-size:9.6rem;line-height:.95;margin-bottom:1.2rem;text-shadow:0 .5rem 0 var(--ink)}
+.tv .plate{padding-bottom:1.6rem}.tv .plate>p{display:none}.tv .plate h1{font-size:8.6rem;line-height:1.05;margin-bottom:1.2rem;text-shadow:0 .5rem 0 var(--ink)}
 .tv .night{gap:1.2rem;margin-bottom:1.6rem}
 .tv .night button{display:grid;grid-template-columns:1fr auto;align-items:center;padding:.6rem 1.6rem;border-radius:1.6rem;text-align:start;color:#fff}
 .tv .night span{font-size:1.3rem}.tv .night strong{font-size:2.6rem;line-height:1.1;grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv .night b{font-size:4.2rem;padding-inline-start:1rem}

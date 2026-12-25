@@ -1,11 +1,11 @@
 {
- "version": 4,
+ "version": 5,
  "minApp": 2,
  "files": [
   {
    "name": "app.js",
-   "size": 68789,
-   "sha256": "ea4702508003f1bde750bf186c7ceeb89c933b02ed235e411890894f9bf305b0"
+   "size": 68817,
+   "sha256": "6fbca6dd050f5ea75d8ddbf8c00ba5af3c9b32f47a58cf98e765d155d501f11b"
   },
   {
    "name": "art.js",
@@ -19,8 +19,8 @@
   },
   {
    "name": "index.html",
-   "size": 1482,
-   "sha256": "f276789b05f06587153d4abcb35dedf6a91df050f83012f5131984025c586143"
+   "size": 1497,
+   "sha256": "e83870891813538cd63730ea9ebe5f02957d1aead4911809bcd63a58483de0a3"
   },
   {
    "name": "nav.js",
@@ -34,18 +34,18 @@
   },
   {
    "name": "style.css",
-   "size": 16988,
-   "sha256": "4fc889822927a64c63ed0ffa38ab7b25c3a1b03f8d2f56420533d87ba16f1a9b"
+   "size": 17106,
+   "sha256": "af23e8617d92e8dc8631dab87615befcb52667a3de30cefdd9459dd2a729205d"
   },
   {
    "name": "tv.css",
-   "size": 16019,
-   "sha256": "bb4ceafdb947cbe0a66aa12e41a29b0cd3390e08da5d0b151836749e3ea9fa26"
+   "size": 16020,
+   "sha256": "f044f984b0a94f3f8cf6e827fa3a929e35ac0c57e20d4eae62baccc6d306f191"
   },
   {
    "name": "version.js",
    "size": 197,
-   "sha256": "c9b309a98821ddc74eda69a52580bc3de384d73a2a411ca5831769a6518450b9"
+   "sha256": "4a4643aff721184c54888f51b24e48cd795894bdf232df4fd7d6e6e5a3684cd2"
   }
  ]
 }

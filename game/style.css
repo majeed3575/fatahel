@@ -28,7 +28,7 @@ button:disabled{cursor:default}
 .stage{max-width:1180px;margin:auto;display:grid;grid-template-columns:1fr minmax(0,560px) 1fr;align-items:end;gap:clamp(8px,2vw,28px);position:relative}
 .stage>.mascot{width:100%;max-width:270px;justify-self:center;display:block}
 .plate{text-align:center;padding-bottom:30px}
-.plate h1{font-size:clamp(76px,12vw,136px);line-height:.95;color:var(--sun);text-shadow:0 6px 0 var(--ink)}
+.plate h1{font-size:min(102px,12vw);white-space:nowrap;line-height:1;color:var(--sun);text-shadow:0 6px 0 var(--ink)}
 .plate>p{font-size:19px;margin:12px auto 18px;max-width:28em}
 .plate small{display:block;font-size:14px;margin:10px 0 18px}
 .link{text-decoration:underline;padding:8px 4px}
@@ -182,6 +182,7 @@ button:disabled{cursor:default}
 @media(min-width:641px){.fin .path{flex:none}.fin .path svg{height:clamp(56px,10vh,110px)}.champ{min-height:0;padding:20px;gap:12px}.champ .mascot{height:clamp(110px,20vh,220px)}}
 @media(max-width:900px){.stage{grid-template-columns:1fr 1fr}.plate{grid-column:1/-1;grid-row:1;padding-bottom:0}.stage>.mascot{max-width:170px}.own{grid-template-columns:1fr}}
 @media(max-width:640px){
+  .plate h1{font-size:min(76px,20.5vw);white-space:normal;max-width:4em;margin-inline:auto;line-height:.95}
   .mode,.mode:nth-of-type(-n+2){grid-column:1/-1;padding:18px}.mode svg{height:130px}
   .grid{grid-template-columns:1fr 1fr;gap:10px}.grid article{padding:7px;gap:6px}.grid h3{font-size:18px;gap:4px;min-height:40px}
   .side{grid-template-columns:1fr auto;padding:9px 10px}.side .mascot{display:none}.side p{font-size:13px}.perks button{flex-basis:40%;font-size:14px}
