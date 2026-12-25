@@ -18,12 +18,15 @@ import org.json.JSONObject;
  */
 final class Updater {
     static final String BUILT_IN = "file:///android_asset/index.html";
+    /** نتيجة آخر تشييك: نزلت نسخة، أو عندنا الأحدث، أو ما قدرنا ننزل، أو التحديث يبي تطبيق أحدث. */
+    static final String NEW = "new", LATEST = "latest", OFFLINE = "offline", OLD_APP = "app";
     private static final int MAX_TOTAL = 20 << 20, MAX_FILES = 200, MAX_TRIES = 3;
     private final File root;
     private final SharedPreferences prefs;
     private final String base;
     private final int bundled, app;
     private volatile boolean reached;
+    private volatile String result = LATEST;
 
     /** base: رابط مجلد التحديثات وينتهي بـ/. bundled: رقم نسخة اللعبة اللي داخل التطبيق. app: رقم نسخة التطبيق نفسه. */
     Updater(File root, SharedPreferences prefs, String base, int bundled, int app) {
@@ -83,16 +86,24 @@ final class Updater {
     /** آخر تشييك وصل للمستودع؟ (false يعني ما فيه نت) */
     boolean reached() { return reached; }
 
-    /** يشيّك وينزل. ترجع true إذا نزلت نسخة جديدة. تشتغل بعيد عن الشاشة لأنها تنتظر النت. */
-    synchronized boolean check() {
+    String result() { return result; }
+
+    boolean check() { return check(false); }
+
+    /** يشيّك وينزل. ترجع true إذا نزلت نسخة جديدة. تشتغل بعيد عن الشاشة لأنها تنتظر النت.
+     *  force: طلبها اللاعب من الزر، فنجرب حتى النسخة اللي ما اشتغلت قبل. */
+    synchronized boolean check(boolean force) {
         reached = base.isEmpty(); // بدون رابط: التحديث مقفول وما نعيد المحاولة
+        result = LATEST;
         if (reached) return false;
+        result = OFFLINE;
         File tmp = new File(root, "tmp");
         try {
             JSONObject m = new JSONObject(new String(get("latest.json", 256 << 10), "UTF-8"));
             reached = true;
             int v = m.getInt("version");
-            if (v <= current() || v <= prefs.getInt("rejected", 0) || m.optInt("minApp", 1) > app) return false;
+            boolean tooNew = m.optInt("minApp", 1) > app;
+            if (v <= current() || tooNew || !force && v <= prefs.getInt("rejected", 0)) { result = v > current() && tooNew ? OLD_APP : LATEST; return false; }
             JSONArray files = m.getJSONArray("files");
             if (files.length() > MAX_FILES) return false;
             wipe(tmp);
@@ -113,7 +124,9 @@ final class Updater {
             if (!index) throw new IOException("no index");
             wipe(dir(v));
             if (!tmp.renameTo(dir(v))) throw new IOException("rename");
-            return prefs.edit().putInt("installed", v).putInt("tries", 0).commit();
+            if (!prefs.edit().putInt("installed", v).putInt("tries", 0).commit()) return false;
+            result = NEW;
+            return true;
         } catch (Exception e) { // ما فيه نت أو الملف ناقص: نكمل على اللي عندنا
             wipe(tmp);
             return false;

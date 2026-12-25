@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -30,6 +31,8 @@ public class MainActivity extends Activity {
     private Updater updater;
     private String page;
     private boolean ready, checking;
+    /** اللاعب ضغط زر التحديث وينتظر الجواب. */
+    private boolean asked;
     private long checked = -CHECK_EVERY;
     private int retries;
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -41,6 +44,17 @@ public class MainActivity extends Activity {
         @Override
         public void run() { if (ready) update(); }
     };
+
+    /** الشي الوحيد اللي تقدر الصفحة تطلبه من التطبيق: window.FatahelApp.update(). */
+    final class Bridge {
+        @JavascriptInterface
+        public void update() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { force(); }
+            });
+        }
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -67,6 +81,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
         s.setUserAgentString(s.getUserAgentString() + " FatahelTV/1.0");
+        web.addJavascriptInterface(new Bridge(), "FatahelApp"); // الصفحات كلها من ملفات التطبيق، ما نفتح مواقع
         web.setWebViewClient(new WebViewClient() {
             @Override
             @SuppressWarnings("deprecation")
@@ -95,6 +110,7 @@ public class MainActivity extends Activity {
 
     private void load() {
         ready = false;
+        asked = false;
         page = updater.open();
         web.loadUrl(page);
     }
@@ -102,18 +118,47 @@ public class MainActivity extends Activity {
     /** نشيّك على نسخة جديدة كل ما انفتحت اللعبة، وكل نص ساعة إذا رجعتوا لها. */
     void update() {
         if (checking || SystemClock.elapsedRealtime() - checked < CHECK_EVERY) { apply(); return; }
+        check(false);
+    }
+
+    /** زر «حدّثوا اللعبة»: نشيّك الحين بدون انتظار، ونرد على اللاعب بالنتيجة. */
+    void force() {
+        if (!ready || isFinishing()) return;
+        asked = true;
+        if (!checking) check(true); // إذا فيه تشييك ماشي، نعيده للاعب أول ما يخلص
+    }
+
+    private void check(final boolean force) {
         checking = true;
         checked = SystemClock.elapsedRealtime();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final boolean online = updater.check() || updater.reached();
+                final boolean online = updater.check(force) || updater.reached();
                 runOnUiThread(new Runnable() {
                     @Override
-                    public void run() { checking = false; if (!online) later(); apply(); }
+                    public void run() {
+                        checking = false;
+                        if (asked && !force && ready && !isFinishing()) { check(true); return; }
+                        if (!online) later();
+                        if (asked) answer(); else apply();
+                    }
                 });
             }
         }, "update").start();
+    }
+
+    /** نرد على زر التحديث. الجديدة تشتغل على طول، إلا إذا سكّر النافذة وبدأ يلعب. */
+    private void answer() {
+        asked = false;
+        if (!ready || isFinishing()) return;
+        final boolean fresh = updater.newerThan(page);
+        web.evaluateJavascript("tvUpdate('" + (fresh ? Updater.NEW : updater.result()) + "')", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String ok) {
+                if (fresh && "true".equals(ok) && ready && !isFinishing()) load();
+            }
+        });
     }
 
     /** التلفزيون توه مشتغل والنت ما شبك للحين: نجرب بعد دقيقة، ثلاث مرات بس. */

@@ -200,3 +200,7 @@
 .tv .code{gap:.6rem}.tv .code i{font-size:2.3rem;line-height:1.75;border-radius:.9rem;max-width:none}
 .tv .vaultv .card .mascot{height:14.5rem}.tv .acts .big2{height:9rem;flex:1 1 0;border:.3rem solid #fff9f1;font-size:1.8rem!important}.tv .big2 small{font-size:2.5rem}.tv.keys .acts .big2:focus{background:var(--sun);color:var(--ink)}.tv .vaultv .card h1{font-size:4rem}
 .tv .mazev .card{padding:.8rem}.tv .maze{height:100%;width:auto}.tv .mazev .clock b{font-size:5rem}
+/* زر التحديث */
+.upd{min-width:min(52rem,80vw);text-align:center}.upd h2{margin-bottom:.4rem}.tv .upd p{font-size:1.8rem;max-width:56rem;text-wrap:balance}.tv .ver{font-size:1.4rem}
+.load{height:.8rem;border-radius:.4rem;background:#ffffff24;overflow:hidden;margin:.6rem 0}.load i{display:block;width:30%;height:100%;border-radius:inherit;background:var(--sun);animation:load 1.1s ease-in-out infinite alternate}
+@keyframes load{from{margin-inline-start:0}to{margin-inline-start:70%}}

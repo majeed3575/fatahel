@@ -1,11 +1,11 @@
 {
- "version": 7,
+ "version": 8,
  "minApp": 2,
  "files": [
   {
    "name": "app.js",
-   "size": 106488,
-   "sha256": "eb66905617aa680df9ef2253cf207ecb262c6e477af19bcd83da29036eb71548"
+   "size": 108614,
+   "sha256": "d03c53ca6b810e9d00d8dd2cf03e71e3e83551301d3be58279738be9b5984b80"
   },
   {
    "name": "art.js",
@@ -49,13 +49,13 @@
   },
   {
    "name": "tv.css",
-   "size": 21203,
-   "sha256": "38f3e8b01fa2088638c418c54e5134aeecb361600a9d8d4b6fae7d7fea40efba"
+   "size": 21698,
+   "sha256": "a12aba1ad52d696ed74f723b5c7f60c175335469b9d8573c52aa35dcb27a84d3"
   },
   {
    "name": "version.js",
    "size": 197,
-   "sha256": "e03c6b2b271af0909b9be8d8ecb5fffaab92d7dbe750635665e397552140adb4"
+   "sha256": "80bfabd77a126d09ef165c3cfaabc5915d28f66bdbf95acbcb4ba12927d35df3"
   }
  ]
 }
