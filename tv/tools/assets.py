@@ -2,7 +2,7 @@
 import sys, os, re, base64, shutil
 game, out, fonts = sys.argv[1:4]
 shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
-for f in ('version.js', 'app.js', 'nav.js', 'art.js', 'questions.js', 'fun.js', 'style.css', 'tv.css'): shutil.copy(os.path.join(game, f), out)
+for f in ('version.js', 'app.js', 'nav.js', 'art.js', 'questions.js', 'fun.js', 'pics.js', 'style.css', 'tv.css'): shutil.copy(os.path.join(game, f), out)
 AR = 'U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+FB50-FDFF,U+FE70-FEFC'
 LA = 'U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-200B,U+200F,U+2012-204E,U+2050-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215'
 css = ''

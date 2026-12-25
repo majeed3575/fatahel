@@ -23,4 +23,4 @@
 
 مفتاح التوقيع (`tv/signing`) سري وما ينحط هنا أبدًا.
 
-الخطوط Lalezar وReadex Pro برخصة SIL Open Font License، ونصها في `tv/licenses`.
+الخطوط Lalezar وReadex Pro برخصة SIL Open Font License، ورسومات «الصورة المغطاة» من Fluent Emoji برخصة MIT. نصوص الرخص في `tv/licenses`.

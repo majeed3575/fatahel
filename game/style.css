@@ -219,3 +219,35 @@ button:disabled{cursor:default}
   .btn{padding:8px 18px}.opts button{font-size:17px;min-height:58px;padding:6px 8px}.buzz{grid-template-columns:1fr auto;padding:10px 14px;min-height:118px}.buzz .mascot{display:none}.raceTop{font-size:16px}
   .path{flex:none;grid-template-columns:1fr}.path li{grid-template-columns:84px 1fr auto;justify-items:start;align-items:center;padding:8px 14px;text-align:start}.path svg{height:50px}.path b{font-size:21px}.path span{font-size:14px;text-align:end}.clock{gap:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* الفقرات الجديدة */
+.m-fib{background:#8447c9;color:#fff}.m-dumb{background:#ffd34d}.m-rope{background:#7fbf4d}.m-cover{background:#ff9f6b}.m-vault{background:#33405a;color:#fff}.m-maze{background:#6cc7ea}
+.fact{font-size:20px;font-weight:700}
+.lies{display:grid;gap:10px}.lies button{min-height:64px;border-radius:18px;background:var(--deep);color:var(--paper);font-size:19px;font-weight:700;line-height:1.4;padding:8px 14px;display:flex;align-items:center;gap:14px;text-align:start}
+.lies i{font:400 1.2em/1.5 Lalezar;min-width:2.6em;text-align:center;border-radius:10px;background:#ffffff24;flex:none}.lies button:hover:not(:disabled){background:var(--sun);color:var(--ink)}
+.lies .true{background:#ffffff1c}.lies .true i{background:#12a594;color:var(--ink)}.lies .lied{background:var(--red);color:var(--ink)}.lies .lied i{background:var(--ink);color:#fff}
+.fibv .card{min-height:190px}
+.dumbq{display:grid;justify-items:center;gap:14px}.dumbv .card .mascot{height:120px}
+/* شد الحبل: --p مكان الحبل الحين، و--w مكانه قبل */
+.tug{position:relative;height:120px;border-radius:20px;background:linear-gradient(#ffffff14 72%,#a84500 72%);overflow:hidden;--s:calc(var(--p)*4.600%);--o:calc(var(--w)*4.600%)}
+.tug .pit{position:absolute;left:42%;width:16%;bottom:0;height:28%;border-radius:0 0 40px 40px;background:var(--ink)}
+.tug .team{position:absolute;bottom:22%;height:66%;width:15%;display:grid;place-items:center;animation:tug .7s cubic-bezier(.3,1.4,.5,1) both}.tug .t1{left:calc(20% + var(--s))}.tug .t0{left:calc(65% + var(--s))}.tug .mascot{height:100%;width:auto;max-width:100%}
+.tug .t1 .mascot{rotate:-8deg}.tug .t0 .mascot{rotate:8deg}
+.tug .team{z-index:1}.tug .cord{position:absolute;left:calc(28% + var(--s));width:44%;top:50%;height:9px;border-radius:5px;background:repeating-linear-gradient(115deg,#e8c48a 0 9px,#a87432 9px 13px);animation:tug .7s cubic-bezier(.3,1.4,.5,1) both}
+.tug .cord b{position:absolute;left:50%;top:0;width:18px;height:30px;margin-left:-9px;background:var(--red);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+@keyframes tug{from{transform:translateX(calc((var(--w) - var(--p))*30px))}}
+.tug .down{animation:fall .9s cubic-bezier(.5,0,.8,.6) .25s both}@keyframes fall{to{transform:translateY(75%) rotate(50deg);opacity:.75}}
+.ropev .card{min-height:130px;padding:16px}.ropev .card h1{font-size:clamp(24px,3.600vw,40px)}
+/* الصورة المغطاة */
+.calm .side{opacity:1}.mid{text-wrap:balance}
+.coverv .card{gap:12px;padding:12px;min-height:0}.coverv .worth:first-child{grid-auto-flow:column;align-items:center;gap:14px}.worth{display:grid;justify-items:center;gap:6px;text-align:center}.worth strong{font-size:48px;line-height:1.2;color:var(--wine)}.worth small{font-size:15px}
+.pic{position:relative;width:min(100%,36vh,340px);aspect-ratio:1;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 0 0 4px var(--ink)}.pic svg{width:100%;height:100%;padding:4%;display:block}
+.pic div{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);direction:ltr}.pic button{background:var(--wine);color:var(--sun);font:400 28px/1 Lalezar;box-shadow:inset 0 0 0 2px #fff9f1}.pic button:hover:not(:disabled){background:var(--sun);color:var(--ink)}.pic .gone{background:none;box-shadow:none}
+/* الخزنة */
+.code{grid-column:1/-1;display:flex;gap:6px;direction:ltr;justify-content:center}.code i{flex:1;max-width:52px;font:400 24px/1.5 Lalezar;text-align:center;border-radius:9px;background:#00000038;color:#ffffffb0}.code .on{background:var(--paper);color:var(--ink)}
+.big2 small{display:block;font:400 1.350em/1.1 Lalezar}
+/* المتاهة */
+[data-view=maze] .mazev{touch-action:none;user-select:none}.mazev .card{padding:12px;min-height:0}.maze{width:100%;max-height:100%;display:block}#me{transition:transform .11s linear}.maze.hit{animation:shake .3s}
+.dpad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,62px);gap:8px;justify-content:center;direction:ltr;margin-top:10px}.dpad button{border-radius:16px;background:var(--paper);color:var(--wine);display:grid;place-items:center;touch-action:none}.dpad svg{width:34px}.dpad button:active{background:var(--sun)}
+.dpad .up{grid-area:1/2}.dpad .left{grid-area:2/1}.dpad .right{grid-area:2/3}.dpad .down{grid-area:3/2}
+@media(prefers-reduced-motion:reduce){.tug .team,.tug .cord,.maze.hit{animation:none}.tug .down{animation:none;transform:translateY(75%) rotate(50deg)}#me{transition:none}}
