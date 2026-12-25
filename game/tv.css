@@ -161,3 +161,21 @@
 .tv .slot b{line-height:1.45;margin-block:-.15rem}.tv .night strong{padding-bottom:.3rem;margin-bottom:-.3rem}
 .tv .side p{white-space:nowrap}.tv .side strong.wide{font-size:3rem}.tv .side h2.long{font-size:1.7rem;line-height:1.2;max-height:none;white-space:nowrap;padding-bottom:.4rem}.tv .buzz b.long{font-size:2.2rem;max-height:none;white-space:nowrap}
 .tv .ask3 .long{font-size:1.5rem!important}.tv .hexv .side h2.long{font-size:2rem;white-space:normal}
+
+/* كلام الدلة والفنجان: في الشريط اللي فوق عشان ما يغطي اللعب */
+.tv #talk{top:.5rem;gap:1.4rem;max-width:58rem}.tv #talk .mascot{width:5rem;height:5.4rem}
+.tv #talk p{font-size:1.75rem;line-height:1.3;padding:.7rem 1.7rem;border-radius:1.5rem;box-shadow:0 0 0 .35rem var(--c)}.tv #talk b{border-radius:.7rem;padding:0 .8rem;margin-left:.8rem}
+.tv #talk p::before{inset-inline-start:-1.2rem;margin-top:-.8rem;border-width:.8rem;border-inline-start-width:0;border-inline-end-width:1rem}
+/* اللغم والرهان */
+.tv .boom{gap:1rem}.tv .boom .mascot{width:14rem;height:14rem}.tv .boom .ans{font-size:5rem;border-radius:1.6rem;padding:.3rem 3rem}.tv .boom .btn{min-width:22rem}
+.tv .betv .acts .btn small{font-size:2.6rem;line-height:1.15}.tv .betv .acts .btn[data-a=betput]{flex:1 1 0;height:9rem;font-size:1.8rem;border:.3rem solid #fff9f1}.tv .betv .side strong{font-size:3rem}
+.tv.keys .betv .acts .btn:focus{background:var(--sun);color:var(--ink)}
+.tv .betv .tag{font-size:2.2rem}.tv .betv .card h1{font-size:4.2rem}
+/* الألقاب */
+.tv .titlesv{gap:1rem}.tv .titles{flex:1;min-height:0;grid-template-columns:repeat(8,1fr);grid-auto-rows:1fr;gap:.9rem}
+.tv .titles li{border-radius:1.4rem;padding:.6rem .3rem;gap:0;min-height:0;align-content:center}.tv .titles .ic{width:2.4rem;height:2.4rem}.tv .titles b{font-size:1.6rem;line-height:1.3;white-space:nowrap}.tv .titles small{font-size:1.2rem;line-height:1.2}
+.tv .titles span{gap:.5rem}.tv .titles i{font-size:1.1rem;line-height:1.6;border-width:.2rem;border-radius:.6rem;min-width:2.9rem}
+.tv .titlesv .bar{align-items:center;gap:3rem}.tv .who{gap:2.4rem;font-size:1.7rem}
+.tv .news{gap:1rem}.tv .news li{font-size:1.5rem;border-radius:1rem;padding:.3rem 1.4rem;gap:.8rem}
+.tv .withnews .path svg{display:none}
+@media(prefers-reduced-motion:reduce){#talk.show,#talk.show .mascot,.shake{animation:none}}

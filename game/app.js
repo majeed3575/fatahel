@@ -1,9 +1,9 @@
 {
 /* ===== إعدادات تقدر تغيرها ===== */
 const NAME = 'استراحة الفسح';
-const TAGLINE = 'فريقين، شاشة وحدة، وخمس فقرات تكشف مين بطل الاستراحة.';
+const TAGLINE = 'فريقين، شاشة وحدة، وخمس فقرات ورهان أخير يكشف مين بطل الاستراحة.';
 const VALUES = { 1: 200, 2: 400, 3: 600 };
-const SECS = { board: 60, hex: 30, list: 30, act: 60, race: 20, buzz: 8 };
+const SECS = { board: 60, hex: 30, list: 30, act: 60, race: 20, buzz: 8, bet: 60 };
 const RACE = [1, 1, 1, 1, 2, 2, 2, 3, 3, 3];          // مستوى كل سؤال في «مين أسرع؟»
 const RACE_PTS = { 1: 100, 2: 200, 3: 300 };
 const ORDER = ['race', 'list', 'hex', 'act', 'board']; // ترتيب فقرات التحدي
@@ -14,7 +14,7 @@ const KEY = 'fatahel.v1';
 const app = document.getElementById('app'), top_ = document.getElementById('top'), over = document.getElementById('over'), say = document.getElementById('say');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const fresh = () => ({ view: 'home', names: ['الدلّة', 'الفنجان'], wins: [0, 0], used: {}, era: {}, custom: [], pick: [], mute: false, inMatch: false });
+const fresh = () => ({ view: 'home', names: ['الدلّة', 'الفنجان'], wins: [0, 0], used: {}, era: {}, custom: [], pick: [], mute: false, quiet: false, inMatch: false, run: { good: [0, 0], bad: [0, 0] }, glory: {} });
 let S = fresh();
 /* شاشة التلفزيون (وأي شاشة عريضة): كل شي في شاشة وحدة بدون نزول، والحجم يكبر مع الشاشة */
 const root = document.documentElement, WIDE = matchMedia('(min-width:940px) and (min-aspect-ratio:29/20)');
@@ -29,6 +29,8 @@ const clean = d => { const f = fresh(), plain = o => o && typeof o === 'object' 
   for (const k in s.used) if (!Array.isArray(s.used[k])) delete s.used[k];
   s.custom = s.custom.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string' && Array.isArray(c.q) && c.q.length === 6 && c.q.every(Array.isArray)); return s; };
 const cats = () => [...BANK, ...S.custom];
+/* الشاشات اللي فيها لعب ماشي */
+const BUSY = ['ask', 'hexask', 'list', 'act', 'race', 'bet', 'mines'], KEEPS = ['ask', 'hexask', 'bet', 'mines'];
 
 /* ===== سجل الأسئلة: السؤال اللي انعرض ما يرجع =====
    S.used = أرقام الأسئلة اللي انلعبت لكل فئة، وS.era يزيد لما تختارون إعادة الأسئلة */
@@ -101,9 +103,39 @@ const long = t => S.names[t].length > 8 ? 'long' : '';
 const duel = (score, turn, extra = () => '', sub = t => turn === t ? 'الدور عليكم' : 'انتظار') => `<section class="duel ${turn === null ? 'calm' : ''}">${[0, 1].map(t => `<div class="side t${t} ${turn === t ? 'on' : ''}">${t ? ART.finjan() : ART.dallah()}<div><h2 class="${long(t)}">${shortTeam(t)}</h2><p>${sub(t)}</p></div><strong class="${String(score[t]).length > 4 ? 'wide' : ''}">${score[t]}</strong>${extra(t)}</div>`).join('')}</section>`;
 const dialog = html => { over.innerHTML = `<div class="veil"><div class="box" role="dialog" aria-modal="true">${html}</div></div>`; Nav.after(S.view); };
 const shut = () => { if (!over.innerHTML) return; over.innerHTML = ''; Keys.close(); Nav.after(S.view); };
-const toast = m => { say.textContent = m; say.className = 'show'; clearTimeout(toast.t); toast.t = setTimeout(() => say.className = '', 2600); };
+const toast = m => { hushTalk(); say.textContent = m; say.className = 'show'; clearTimeout(toast.t); toast.t = setTimeout(() => say.className = '', 2600); };
 const hush = () => { say.className = ''; };
-const go = v => { stop(); T.was = false; if (v === 'board' || v === 'hex') S.inMatch = !!S[v]?.m; over.innerHTML = ''; Keys.close(); if (v !== 'board') hush(); S.view = v; render(); scrollTo(0, 0); };
+
+/* ===== الدلة والفنجان يطقطقون ===== */
+const chat = document.createElement('div'); chat.id = 'talk'; chat.setAttribute('role', 'status'); document.body.append(chat);
+const hushTalk = () => { clearTimeout(chat.t); chat.className = ''; };
+const said = {};
+/* t = مين يتكلم، kind = المناسبة. الجملة ما ترجع لين تخلص الباقيات */
+const talk = (t, kind, plus = '', line = '') => { if (S.quiet && !line) return false;
+  if (!line) { const all = SAY[kind], left = said[kind]?.length ? said[kind] : shuffle(all); line = left.pop(); said[kind] = left; }
+  hush(); clearTimeout(chat.t); chat.innerHTML = `${t ? ART.finjan() : ART.dallah()}<p>${plus ? `<b>${plus}</b>` : ''}${esc(line.replaceAll('{a}', S.names[t]).replaceAll('{b}', S.names[1 - t]))}</p>`;
+  chat.className = ''; void chat.offsetWidth; chat.className = `show t${t}`; chat.t = setTimeout(hushTalk, 4600); return true; };
+
+/* ===== الألقاب: محفوظة باسم الفريق ===== */
+const TITLES = [...Object.entries(FEATS).map(([id, [name, how, ic]]) => ({ id, name, how, ic })), ...BANK.filter(c => EXPERT[c.id]).map(c => ({ id: c.id, name: EXPERT[c.id], how: c.name, ic: c.id, cat: true }))];
+const glory = t => { const n = '@' + S.names[t], g = S.glory[n]; if (g && Array.isArray(g.t) && g.c && typeof g.c === 'object') return g; return { c: {}, t: [], m: 0 }; };
+const setGlory = (t, f) => { const g = glory(t); f(g); S.glory['@' + S.names[t]] = g; };
+let news = [];
+const earn = (t, id) => { if (glory(t).t.includes(id)) return false; setGlory(t, g => g.t.push(id)); news.push([t, id]); return true; };
+const nameOf = id => TITLES.find(x => x.id === id)?.name || '';
+const lastTitle = t => nameOf(glory(t).t.at(-1));
+const newsHTML = () => news.length ? `<ul class="news">${news.slice(-4).map(([t, id]) => `<li class="t${t}">${icon('cup')}<span>لقب جديد لـ${team(t)}</span><b>${esc(nameOf(id))}</b></li>`).join('')}</ul>` : '';
+
+/* كل نتيجة سؤال تمر من هنا: w = مين جاوب صح، turn = مين كان دوره. يحسب السلسلة والألقاب ويختار التعليق */
+const react = (w, turn, { id = '', v = 0, plus = '', led = false, mute = false } = {}) => { const R = S.run, had = news.length;
+  if (w !== null) { R.good[w]++; R.bad[w] = 0; if (R.good[w] >= 5) earn(w, 'streak');
+    if (EXPERT[id]) { setGlory(w, g => { g.c[id] = (+g.c[id] || 0) + 1; }); if (glory(w).c[id] >= EXPERT_AT) earn(w, id); } }
+  if (turn !== null && w !== turn) { R.bad[turn]++; R.good[turn] = 0; }
+  if (news.length > had) { const [t, x] = news.at(-1); good(); return talk(t, '', plus, `لقب جديد لفريق {a}: «${nameOf(x)}»`); }
+  if (mute) return false;
+  const k = w !== null && R.good[w] && R.good[w] % 3 === 0 ? [w, 'hit3'] : turn !== null && w !== turn && R.bad[turn] % 3 === 0 ? [1 - turn, 'miss3'] : led ? [w, 'lead'] : w !== null && v >= 600 && Math.random() < .7 ? [w, 'big'] : Math.random() > .5 ? null : w === null ? Math.random() < .3 ? [Math.random() * 2 | 0, 'none'] : [1 - (turn ?? 0), 'miss'] : turn !== null && w !== turn ? [w, 'steal'] : [w, 'hit'];
+  return k ? talk(k[0], k[1], plus) : false; };
+const go = v => { stop(); T.was = false; if (v === 'board' || v === 'hex') S.inMatch = !!S[v]?.m; over.innerHTML = ''; Keys.close(); if (v === 'board' && S.board?.plant) v = 'mines'; if (v !== 'board') hush(); if (!['board', 'match', 'end', 'hex'].includes(v)) hushTalk(); S.view = v; render(); scrollTo(0, 0); };
 const MODES = [
   ['board', 'لوحة الفئات', 'ست فئات و36 سؤال. كل ما زادت النقاط زادت الصعوبة.', 'setup'],
   ['hex', 'الحروف', 'الجواب يبدأ بالحرف. وصّلوا طريقكم من طرف لطرف.', 'hexnew'],
@@ -114,24 +146,27 @@ const MODES = [
 const MODE = Object.fromEntries(MODES.map(([id, name, , start]) => [id, { name, start }]));
 const chip = id => { const n = stock[id](); return !n ? 'خلصت، وتقدرون تعيدونها' : id === 'list' ? nq(n, 'قائمة جديدة', 'قائمتين جديدتين', 'قوائم جديدة', 'قائمة جديدة') : id === 'act' ? nq(n, 'كلمة جديدة', 'كلمتين جديدتين', 'كلمات جديدة', 'كلمة جديدة') : nq(n, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد'); };
 const wonBy = t => S.match.log.filter(x => x.w === t).length;
-const champ = () => { const m = S.match, p = [wonBy(0), wonBy(1)]; if (m.final !== null) return m.final; if (p[0] >= TO_WIN) return 0; if (p[1] >= TO_WIN) return 1; return m.log.length >= ORDER.length && p[0] !== p[1] ? +(p[1] > p[0]) : null; };
-const path = () => { const m = S.match, c = champ(); return `<ol class="path">${ORDER.map((id, i) => { const x = m.log[i], now = c === null && i === m.log.length; return `<li class="m-${id} ${x ? x.w === null ? 'tie' : 'w' + x.w : now ? 'now' : 'later'}">${PIC[id]()}<b>${MODE[id].name}</b><span>${x ? x.w === null ? 'تعادل' : `فاز ${team(x.w)}` : now ? 'الفقرة الحين' : c === null ? 'بعدين' : 'ما احتجناها'}</span></li>`; }).join('')}</ol>`; };
+/* المتصدر بعد الفقرات، والبطل ما يتحدد إلا بعد الرهان الأخير */
+const lead = () => { const m = S.match, p = [wonBy(0), wonBy(1)]; if (p[0] >= TO_WIN) return 0; if (p[1] >= TO_WIN) return 1; return m.log.length >= ORDER.length && p[0] !== p[1] ? +(p[1] > p[0]) : null; };
+const champ = () => S.match.final;
+const tied = () => { const m = S.match; return m.final === null && (!!m.tie || lead() === null && m.log.length >= ORDER.length); };
+const path = () => { const m = S.match, c = m.tie ? 0 : lead(); return `<ol class="path">${ORDER.map((id, i) => { const x = m.log[i], now = c === null && i === m.log.length; return `<li class="m-${id} ${x ? x.w === null ? 'tie' : 'w' + x.w : now ? 'now' : 'later'}">${PIC[id]()}<b>${MODE[id].name}</b><span>${x ? x.w === null ? 'تعادل' : `فاز ${team(x.w)}` : now ? 'الفقرة الحين' : c === null ? 'بعدين' : 'ما احتجناها'}</span></li>`; }).join('')}</ol>`; };
 
 const SAME = 'هذا اسم الفريق الثاني، اختاروا غيره';
-const HINT = 'التحدي خمس فقرات، وأول فريق يفوز بثلاث هو البطل.';
+const HINT = 'التحدي خمس فقرات. اللي يفوز بثلاث يتصدر، والرهان الأخير يحسم البطل.';
 /* ===== الشاشات ===== */
 const V = {
   home: () => tv() ? `<section class="hero">${ART.lantern}${ART.lantern}
       <div class="stage">${ART.dallah()}<div class="plate"><h1>${NAME}</h1><p>${TAGLINE}</p>
-        <div class="night">${[0, 1].map(t => `<button type="button" class="t${t}" data-a="name" data-v="${t}" data-h="اضغطوا OK عشان تغيرون اسم الفريق. الرقم هو الفقرات اللي فاز فيها الليلة."><span>الفريق ${t ? 'الثاني' : 'الأول'}</span><strong>${esc(S.names[t])}</strong><b>${S.wins[t]}</b></button>`).join('')}</div>
+        <div class="night">${[0, 1].map(t => `<button type="button" class="t${t}" data-a="name" data-v="${t}" data-h="اضغطوا OK عشان تغيرون اسم الفريق. الرقم هو الفقرات اللي فاز فيها الليلة."><span>${lastTitle(t) || `الفريق ${t ? 'الثاني' : 'الأول'}`}</span><strong>${esc(S.names[t])}</strong><b>${S.wins[t]}</b></button>`).join('')}</div>
         <div class="row">${S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'شوفوا البطل', 'match', 'sun') : btn('matchnew', 'ابدأوا التحدي', '', 'sun')}${S.board && !S.board.m ? btn('go', 'كمّلوا اللوحة', 'board', 'thin') : ''}${S.hex && !S.hex.m ? btn('go', 'كمّلوا الحروف', 'hex', 'thin') : ''}</div></div>${ART.finjan()}</div></section>
     <div class="sadu"></div>
     <section class="rail">${MODES.map(([id, n, d]) => `<button type="button" class="mode m-${id}" data-a="mode" data-v="${id}" data-h="${d}">${PIC[id]()}<b>${n}</b><em>${chip(id)}</em></button>`).join('')}</section>
     <p id="hint">${HINT}</p>` : `<section class="hero">${ART.lantern}${ART.lantern}
       <div class="stage">${ART.dallah()}<div class="plate"><h1>${NAME}</h1><p>${TAGLINE}</p>
-        <div class="night">${[0, 1].map(t => `<label class="t${t}"><span>الفريق ${t ? 'الثاني' : 'الأول'}</span><input id="name${t}" maxlength="14" value="${esc(S.names[t])}" autocomplete="off"><b>${S.wins[t]}</b></label>`).join('')}</div>
+        <div class="night">${[0, 1].map(t => `<label class="t${t}"><span>${lastTitle(t) || `الفريق ${t ? 'الثاني' : 'الأول'}`}</span><input id="name${t}" maxlength="14" value="${esc(S.names[t])}" autocomplete="off"><b>${S.wins[t]}</b></label>`).join('')}</div>
         <small>الرقم = الفقرات اللي فاز فيها الفريق الليلة${S.wins[0] + S.wins[1] ? '. <button class="link" data-a="zero">صفّر السهرة</button>' : ''}</small>
-        <div class="row">${S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'شوفوا البطل', 'match', 'sun') : btn('matchnew', 'ابدأوا التحدي', '', 'sun')}${S.board && !S.board.m ? btn('go', 'كمّلوا اللوحة', 'board', 'thin') : ''}${S.hex && !S.hex.m ? btn('go', 'كمّلوا الحروف', 'hex', 'thin') : ''}</div><small>التحدي خمس فقرات، وأول فريق يفوز بثلاث هو البطل.</small></div>${ART.finjan()}</div></section>
+        <div class="row">${S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'شوفوا البطل', 'match', 'sun') : btn('matchnew', 'ابدأوا التحدي', '', 'sun')}${S.board && !S.board.m ? btn('go', 'كمّلوا اللوحة', 'board', 'thin') : ''}${S.hex && !S.hex.m ? btn('go', 'كمّلوا الحروف', 'hex', 'thin') : ''}</div><small>${HINT} <button class="link" data-a="titles">الألقاب</button></small></div>${ART.finjan()}</div></section>
     <div class="sadu"></div>
     <section class="modes"><h2>أو العبوا فقرة وحدة</h2><p>السؤال اللي ينلعب ما يرجع في أي فقرة. السجل محفوظ ${cloud.ready ? 'في حسابكم ويمشي معكم على أي جهاز' : save.off ? 'لين تسكرون الصفحة بس، لأن المتصفح ما يسمح بالحفظ' : 'على هذا الجهاز'}. <button class="link" data-a="again">أعيدوا كل الأسئلة من جديد</button></p>${MODES.map(([id, n, d]) => `<button class="mode m-${id}" data-a="mode" data-v="${id}">${PIC[id]()}<span><b>${n}</b>${d}<em>${chip(id)}</em></span></button>`).join('')}</section>
     <section class="own"><div><h2>فئاتكم الخاصة</h2><p>اكتبوا ستة أسئلة عن العيال أو الربع أو الدوام، وتطلع لكم فئة جاهزة في اللوحة. تنحفظ على هذا الجهاز بس.</p>${btn('make', 'اصنع فئة', '', 'sun')}</div>
@@ -142,12 +177,31 @@ const V = {
       <ul class="mine">${S.custom.map(c => `<li>${icon('mine')}<b>${esc(c.name)}</b>${btn('make', 'تعديل', c.id, 'thin')}${btn('unmake', 'حذف', c.id, 'thin')}</li>`).join('') || '<li class="none">ما فيه فئات للحين. مثال: «مواقف أبوي» أو «سنة أولى جامعة».</li>'}</ul>
       <div class="row bar">${btn('make', 'اصنعوا فئة جديدة', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></section>`,
 
-  match: () => { const m = S.match, c = champ(), next = ORDER[m.log.length], going = next && S[next]?.m && ['board', 'hex'].includes(next);
+  match: () => { const m = S.match, c = champ();
     const sub = t => nq(wonBy(t), 'فاز بفقرة', 'فاز بفقرتين', 'فقرات', 'فقرة').replace(/^0 .*/, 'ما فاز بفقرة للحين').replace(/^(\d)/, 'فاز بـ$1');
-    if (c !== null) return `<section class="play fin"><div class="card champ t${c}">${c ? ART.finjan('#fff4e2', '#f3cf9f') : ART.dallah('#dfe5ff', '#aebcff')}<h1>${team(c)} بطل التحدي!</h1><p class="ans">${wonBy(c)} : ${wonBy(1 - c)}</p>${m.final !== null ? '<p>حسموها بسؤال واحد بعد التعادل.</p>' : ''}</div>${path()}
+    if (c !== null) return `<section class="play fin ${news.length ? 'withnews' : ''}"><div class="card champ t${c}">${c ? ART.finjan('#fff4e2', '#f3cf9f') : ART.dallah('#dfe5ff', '#aebcff')}<h1>${team(c)} بطل التحدي!</h1><p class="ans">${wonBy(c)} : ${wonBy(1 - c)}</p>${m.how === 'sudden' ? '<p>حسموها بسؤال واحد بعد التعادل.</p>' : m.how === 'bet' ? `<p>${m.flip ? 'قلبوها في الرهان الأخير' : 'ثبتوا في الرهان الأخير'}، <bdi>${m.end[c]}</bdi> : <bdi>${m.end[1 - c]}</bdi></p>` : ''}${newsHTML()}</div>${path()}
       <div class="row">${btn('matchnew', 'تحدي جديد', '', 'sun')}${btn('matchendok', 'الرئيسية', '', 'thin')}</div></section>`;
-    return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>${next ? `الفقرة ${m.log.length + 1} من ${ORDER.length}: ${MODE[next].name}` : 'تعادل! نحسمها بسؤال واحد'}</h1><p>${next ? 'أول فريق يفوز بثلاث فقرات هو البطل.' : 'أول فريق يجاوب صح ياخذ التحدي كله.'}</p></div>${path()}
-      <div class="acts"><div class="row">${btn('stage', next ? going ? 'كمّلوا الفقرة' : 'ابدأوا الفقرة' : 'سؤال الحسم', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}${btn('matchend', 'إلغاء التحدي', '', 'thin')}</div></div></section>`; },
+    if (lead() !== null && !m.tie) return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>الرهان الأخير</h1><p>${team(lead())} متصدر. كل فقرة فزتوا فيها صارت 1000 نقطة، وتراهنون منها.</p></div>${path()}
+      <div class="acts"><div class="row">${btn('betnew', m.bet ? 'كمّلوا الرهان' : 'ابدأوا الرهان', '', 'sun')}${btn('betskip', 'توّجوا المتصدر', '', 'thin')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></div></section>`;
+    const next = tied() ? undefined : ORDER[m.log.length];
+    return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>${next ? `الفقرة ${m.log.length + 1} من ${ORDER.length}: ${MODE[next].name}` : 'تعادل! نحسمها بسؤال واحد'}</h1><p>${next ? 'اللي يفوز بثلاث يدخل الرهان الأخير وهو متصدر.' : 'أول فريق يجاوب صح ياخذ التحدي كله.'}</p></div>${path()}
+      <div class="acts"><div class="row">${btn('stage', next ? S[next]?.m && ['board', 'hex'].includes(next) ? 'كمّلوا الفقرة' : 'ابدأوا الفقرة' : 'سؤال الحسم', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}${btn('matchend', 'إلغاء التحدي', '', 'thin')}</div></div></section>`; },
+
+  bet: () => { const b = S.match.bet, t = b.t, n = b.put[t], cat = `<div class="tag">${icon(b.id)}<span>${esc(b.c)}</span>${n ? `<b>الرهان ${n}</b>` : ''}</div>`, sub = x => b.ok[x] !== null ? b.ok[x] ? 'صابوا' : 'غلطوا' : b.put[x] ? `راهنوا بـ${b.put[x]}` : x === t ? 'الدور عليكم' : 'انتظار';
+    const q = b.st === 'ask' || b.st === 'show' ? BANK.find(c => c.id === b.id).q[b.q[t]] : null;
+    return `<section class="play betv">${duel(b.sum, t, undefined, sub)}<div class="card">${cat}${q ? `<div class="q">${flag(q[6])}<h1>${esc(q[1])}</h1></div>${b.st === 'show' ? `<p class="ans">${esc(q[2])}</p>` : clockHTML()}`
+      : b.st === 'put' ? `<h1>${team(t)}، بكم تراهنون؟</h1><p>${t === b.first ? 'عرفتوا الفئة بس، والسؤال صعب.' : `${team(1 - t)} راهنوا بـ${b.put[1 - t]}. دوركم.`} الصح يزيدكم الرهان، والغلط ينقصه.</p>`
+      : `${t ? ART.finjan() : ART.dallah()}<h1>${team(t)}، السؤال لكم</h1><p>${t === b.first ? 'لكل فريق سؤال من نفس الفئة. لا يجاوب إلا فريقكم.' : `هذا آخر سؤال في التحدي. ${b.sum[t] + n > b.sum[1 - t] ? 'إذا صبتوا، البطولة لكم.' : 'إذا صبتوا، تتعادلون.'}`}</p>`}</div>
+      <div class="acts ${b.st === 'show' ? 'ask3' : ''}">${b.st === 'put' ? `<div class="row">${[[4, 'الربع'], [2, 'النص'], [1, 'الكل']].map(([d, l]) => btn('betput', `${l}<small>${b.sum[t] / d}</small>`, d, 'c' + t)).join('')}</div>` : b.st === 'ready' ? `<div class="row">${btn('betask', 'أظهروا السؤال', '', 'sun')}</div>` : b.st === 'ask' ? `<div class="row">${btn('betshow', 'أظهر الجواب', '', 'sun')}</div>`
+      : `<h2 class="mid">${team(t)} جاوب صح؟</h2><div class="row">${btn('betok', 'إي، صح', 1, 'c' + t)}${btn('betok', 'غلط', 0, 'thin')}</div>`}</div></section>`; },
+
+  mines: () => { const b = S.board, t = b.plant.t;
+    return `<section class="play">${duel(b.score, t, () => '', x => x === t ? 'تخبون اللغم' : 'غمّضوا عيونكم')}${b.plant.st === 'pick' ? `<div class="grid">${b.cats.map((c, ci) => `<article><h3>${icon(I[c.id] ? c.id : 'mine')}${esc(c.name)}</h3>${c.qs.map((q, i) => `<button data-a="mineset" data-v="${ci},${i}" aria-label="${esc(c.name)} ${q.v}">${q.v}</button>`).join('')}</article>`).join('')}</div><div class="acts"><h2 class="mid">خبوا لغمكم تحت أي سؤال</h2><p class="mid">${team(1 - t)} مغمضين؟</p></div>`
+      : `<div class="card">${ART.mine}<h1>${team(1 - t)}، غمّضوا عيونكم!</h1><p>${team(t)} يخبي لغم تحت سؤال. إذا فتحتوه انخصمت منكم نقاطه.</p></div><div class="acts"><div class="row">${btn('mineopen', 'غمّضوا، كمّلوا', '', 'sun')}${btn('nomines', 'العبوا بدون ألغام', '', 'thin')}</div></div>`}</section>`; },
+
+  titles: () => `<section class="page titlesv"><div class="head"><h1>الألقاب</h1><p>خمس أجوبة صح في الفئة تعطيكم لقبها، وتنحفظ باسم فريقكم.</p></div>
+      <ul class="titles">${TITLES.map(x => { const has = [0, 1].map(t => glory(t).t.includes(x.id)); return `<li class="${has[0] || has[1] ? 'got' : ''}"><b>${esc(x.name)}</b><small>${esc(x.how)}</small><span>${icon(x.ic)}${[0, 1].map(t => `<i class="t${t} ${has[t] ? 'on' : ''}">${has[t] ? '✓' : x.cat ? `${Math.min(+glory(t).c[x.id] || 0, EXPERT_AT)}/${EXPERT_AT}` : ''}</i>`).join('')}</span></li>`; }).join('')}</ul>
+      <div class="row bar"><p class="who">${[0, 1].map(t => `<span class="t${t}"><i></i>${team(t)}: ${nq(glory(t).t.length, 'لقب واحد', 'لقبين', 'ألقاب', 'لقب').replace(/^0 .*/, 'بدون ألقاب')}</span>`).join('')}</p>${btn('go', 'الرئيسية', 'home', 'sun')}</div></section>`,
 
   setup: () => { const n = S.pick.length, ok = cats().filter(rounds).length;
     return `<section class="page"><div class="head"><h1>اختاروا ست فئات</h1><p>${ok < 6 ? `${ok ? `باقي ${nq(ok, 'فئة وحدة', 'فئتين', 'فئات', 'فئة')} بس فيها أسئلة جديدة` : 'خلصت أسئلة كل الفئات'}. اضغطوا على فئة خلصانة إذا تبون تعيدونها.` : `كل فريق يختار ثلاث. اخترتوا ${n} من 6.`}</p></div>
@@ -199,8 +253,8 @@ const V = {
       <div class="buzzers">${[0, 1].map(t => `<button class="buzz c${t} ${r.by === t && !r.done ? 'lit' : ''} ${r.out.includes(t) || (r.done && r.win !== t) ? 'out' : ''}" data-a="buzz" data-v="${t}" ${r.done || r.by !== null ? 'disabled' : ''}>${t ? ART.finjan('#ffd9a8', '#f3bb78') : ART.dallah('#8fa6ff', '#6d86ee')}<span><b class="${long(t)}">${shortTeam(t)}</b><em>${say_(t)}</em></span>${r.sudden ? '' : `<strong>${r.score[t]}</strong>`}<kbd>${t ? 'A' : 'L'}</kbd>${r.done || r.by !== null ? '' : `<svg class="pad" viewBox="0 0 60 60" aria-label="${t ? 'سهم اليسار' : 'سهم اليمين'} من الريموت"><circle cx="30" cy="30" r="28"/><circle cx="30" cy="30" r="10"/><path d="${t ? 'M16 22v16L5 30z' : 'M44 22v16l11-8z'}"/></svg>`}</button>`).join('')}</div></section>`; },
 
   end: () => { const e = S.end, w = e.w;
-    return `<section class="play fin"><div class="card">${w === null ? `<div class="pair">${ART.dallah()}${ART.finjan()}</div>` : w ? ART.finjan() : ART.dallah()}<h1>${w === null ? 'تعادل!' : `مبروك ${team(w)}`}</h1><p class="ans">${e.hex ? 'وصّلوا الطريق كامل' : `${e.score[0]} : ${e.score[1]}`}</p><p>فقرة «${MODE[e.id].name}». نتيجة السهرة الحين: ${esc(S.names[0])} ${S.wins[0]}، ${esc(S.names[1])} ${S.wins[1]}.</p></div>
-      <div class="row">${e.m && S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'أعلنوا البطل', 'match', 'sun') : btn('go', 'الفقرة اللي بعدها', 'home', 'sun') + btn('mode', 'نفس الفقرة', e.id, 'thin')}</div></section>`; },
+    return `<section class="play fin"><div class="card">${w === null ? `<div class="pair">${ART.dallah()}${ART.finjan()}</div>` : w ? ART.finjan() : ART.dallah()}<h1>${w === null ? 'تعادل!' : `مبروك ${team(w)}`}</h1><p class="ans">${e.hex ? 'وصّلوا الطريق كامل' : `<bdi>${e.score[0]}</bdi> : <bdi>${e.score[1]}</bdi>`}</p><p>فقرة «${MODE[e.id].name}». نتيجة السهرة الحين: ${esc(S.names[0])} ${S.wins[0]}، ${esc(S.names[1])} ${S.wins[1]}.</p>${newsHTML()}</div>
+      <div class="row">${e.m && S.match ? btn('go', lead() === null ? 'كمّلوا التحدي' : 'للرهان الأخير', 'match', 'sun') : btn('go', 'الفقرة اللي بعدها', 'home', 'sun') + btn('mode', 'نفس الفقرة', e.id, 'thin')}</div></section>`; },
 
   make: () => { const d = S.draft, L = ['', 'سهل، 200', 'متوسط، 400', 'صعب، 600'];
     return `<section class="page"><div class="head"><h1>${d.id ? 'عدّل فئتك' : 'اصنع فئتك'}</h1><p>ستة أسئلة: اثنين لكل مستوى.</p></div>
@@ -230,6 +284,8 @@ const spin = () => { stop(); const i = Math.random() * 8 | 0, C = ['#fff9f1', '#
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, disc = document.getElementById('disc');
   requestAnimationFrame(() => requestAnimationFrame(() => { disc.style.transition = calm ? 'none' : 'transform 3s cubic-bezier(.12,.7,.1,1)'; disc.style.transform = `rotate(${1800 - i * 45}deg)`; }));
   setTimeout(() => { const r = document.getElementById('wres'); if (!r) return; r.textContent = WHEEL[i][1]; good(); const b = over.querySelector('[data-a=wheelok]'); b.disabled = false; Nav.after(S.view); }, calm ? 50 : 3150); };
+/* اللغم انفجر: ينخصم من اللي فتحه، والسؤال يكمل */
+const boom = (t, v) => { stop(); T.was = true; drawClock(); [90, 70, 55].forEach((f, i) => beep(f, .5, 'sawtooth', i * .07, .3)); dialog(`<div class="boom">${ART.mine}<h2>انفجر اللغم!</h2><p class="ans"><bdi>−${v}</bdi></p><p>لغم ${team(1 - t)} انفجر في ${team(t)}. السؤال باقي، تقدرون تعوضون.</p>${btn('shut', 'كمّلوا السؤال', '', 'sun')}</div>`); document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); talk(1 - t, 'boom'); };
 const wheelDo = i => { shut(); const b = S.board, c = b.cur, v = b.cats[c.c].qs[c.i].v, t = b.turn;
   if (i === 0) return give(t);
   if (i === 1) c.x3 = t;
@@ -244,16 +300,23 @@ const first = () => S.inMatch && S.match ? S.match.log.length % 2 : 0; // في �
 const inM = () => !!(S.inMatch && S.match);
 const newBoard = () => { S.board = null; const list = S.pick.map(id => { const c = cats().find(x => x.id === id);
     return { id, name: c.name, qs: [1, 2, 3].flatMap(l => shuffle(ofLevel(c, l)).slice(0, 2).map(i => ({ v: VALUES[l], q: c.q[i][1], a: c.q[i][2], p: c.q[i][6], i, done: null }))) }; });
-  S.board = { cats: list, turn: first(), score: [0, 0], perk: [{}, {}], arm: null, cur: null, prev: null, m: inM() }; };
+  S.board = { cats: list, turn: first(), score: [0, 0], perk: [{}, {}], arm: null, cur: null, prev: null, m: inM(), low: [0, 0], mines: [null, null], plant: { t: 0, st: 'close' } }; news = []; };
 const give = w => { const b = S.board, c = b.cur, q = b.cats[c.c].qs[c.i]; let v = q.v;
-  b.prev = b.snap; delete b.snap;
+  b.prev = b.snap; delete b.snap; b.mem = JSON.stringify([S.glory, S.run]); const turn = b.turn, was = [...b.score]; let plus = '';
   const lost = w === null && c.steal !== undefined; if (lost) w = 1 - c.steal;
-  if (w !== null) { if (!lost && b.arm === w) v *= 2; if (!lost && c.x3 === w) v *= 3; b.score[w] += v; toast(`+${v} لـفريق ${S.names[w]}`); good(); } else bad();
+  if (w !== null) { if (!lost && b.arm === w) v *= 2; if (!lost && c.x3 === w) v *= 3; b.score[w] += v; plus = `+${v}`; good(); } else bad();
+  b.low = [0, 1].map(t => Math.max(b.low?.[t] || 0, b.score[1 - t] - b.score[t]));
+  const spoke = react(w, c.steal ?? turn, { id: b.cats[c.c].id, v: q.v, plus, led: w !== null && was[w] < was[1 - w] && b.score[w] > b.score[1 - w] }); if (w !== null && !spoke) toast(`+${v} لـفريق ${S.names[w]}`);
   q.done = w === null ? 'x' : w; b.arm = null; b.cur = null; b.turn = 1 - b.turn;
   if (b.cats.every(x => x.qs.every(y => y.done !== null))) return finish('board');
   go('board'); };
-const finish = (id, w, hex = false) => { const o = S[id], [a, b] = o.score; if (w === undefined) w = a === b ? null : +(b > a); if (w !== null) S.wins[w]++; const m = !!(o.m && S.match && ORDER[S.match.log.length] === id); if (m) S.match.log.push({ id, w });
-  delete S[id]; S.end = { id, score: [a, b], w, hex, m }; good(); go('end'); };
+const finish = (id, w, hex = false) => { const o = S[id], [a, b] = o.score; if (w === undefined) w = a === b ? null : +(b > a); if (w !== null) S.wins[w]++;
+  if (w !== null) { if (id === 'board' && (o.low?.[w] || 0) >= 1000) earn(w, 'comeback'); if (id === 'race' && o.hits?.[w] >= 7) earn(w, 'flash'); } const m = !!(o.m && S.match && ORDER[S.match.log.length] === id); if (m) S.match.log.push({ id, w });
+  delete S[id]; S.end = { id, score: [a, b], w, hex, m }; good(); go('end');
+  if (w === null) talk(Math.random() * 2 | 0, 'tie'); else talk(w, !hex && Math.abs(a - b) >= Math.max(500, (a + b) / 2) ? 'crush' : 'win'); };
+/* تتويج البطل. how: skip بدون رهان، bet بعد الرهان، sudden بعد سؤال الحسم */
+const crown = (w, how) => { const m = S.match, l = lead(); m.final = w; m.how = how; m.flip = l !== null && w !== l; if (how !== 'skip') S.wins[w]++; if (m.bet) m.end = m.bet.sum; delete m.bet; delete m.tie;
+  if (wonBy(w) === 3 && !wonBy(1 - w)) earn(w, 'sweep'); if (m.flip) earn(w, 'comeback'); setGlory(w, g => { g.m = (+g.m || 0) + 1; }); if (glory(w).m >= 3) earn(w, 'kings'); good(); go('match'); talk(w, m.flip ? 'lead' : 'win'); };
 const dry = id => dialog(`<h2>خلصتوا أسئلة «${MODE[id].name}»</h2><p>ما بقى فيها أسئلة جديدة تكفي جولة. إذا عدتوها بترجع لكم أسئلة شفتوها قبل${id === 'race' ? '، وتنعاد معها أسئلة لوحة الفئات' : ''}.</p><div class="row">${btn('refill', 'أعيدوها من الأول', id, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`);
 
 /* لوحة ما كملت ومو من التحدي، وفيها لعب ينخسر */
@@ -281,23 +344,24 @@ const unsaved = () => S.view === 'make' && !!S.draft && JSON.stringify(S.draft) 
 const raceDraw = () => { const r = S.race; let from = [], l = r.sudden ? 3 : RACE[r.n];
   for (const x of [l, 3, 2, 1]) { from = BANK.map(c => [c, forRace(c, x)]).filter(y => y[1].length); if (from.length) { l = x; break; } }
   if (!from.length) return false; const fresh_ = from.filter(([c]) => !r.cats.includes(c.id)), [c, ids] = rnd(fresh_.length ? fresh_ : from), i = rnd(ids), q = c.q[i]; mark(c.id, i); r.cats.push(c.id);
-  Object.assign(r, { q: { c: c.name, l, q: q[1], a: q[2], p: q[6], o: shuffle(q.slice(2, 6)) }, by: null, out: [], wrong: [], done: false, win: null }); return true; };
+  Object.assign(r, { q: { id: c.id, c: c.name, l, q: q[1], a: q[2], p: q[6], o: shuffle(q.slice(2, 6)) }, by: null, out: [], wrong: [], done: false, win: null }); return true; };
 const raceClock = (go = true) => S.race.by === null ? clock(SECS.race, () => { S.race.done = true; bad(); render(); }, go) : clock(SECS.buzz, () => raceMiss(), go);
-const raceMiss = i => { const r = S.race; if (i !== undefined) r.wrong.push(i); r.out.push(r.by); bad(); if (r.out.length > 1) { stop(); r.done = true; return render(); } r.by = 1 - r.by; toast(`${i === undefined ? 'خلص الوقت' : 'غلط'}. الفرصة لفريق ${S.names[r.by]}`); raceClock(); render(); };
+const raceMiss = i => { const r = S.race; if (i !== undefined) r.wrong.push(i); r.out.push(r.by); bad(); react(null, r.by, { mute: true }); if (r.out.length > 1) { stop(); r.done = true; render(); if (Math.random() < .4) talk(Math.random() * 2 | 0, 'none'); return; } r.by = 1 - r.by; toast(`${i === undefined ? 'خلص الوقت' : 'غلط'}. الفرصة لفريق ${S.names[r.by]}`); raceClock(); render(); };
 const raceStart = sudden => { const n = l => BANK.reduce((s, c) => s + forRace(c, l).length, 0); if (sudden ? !(n(1) + n(2) + n(3)) : [1, 2, 3].some(l => n(l) < RACE.filter(x => x === l).length)) return dry('race');
   S.race = { n: 0, score: [0, 0], cats: [], sudden, m: inM() }; raceDraw(); go('race'); raceClock(); };
 
 /* ولا كلمة */
+const actDone = () => { const x = S.act; x.st = 'done'; render(); if (x.got >= 8 && earn(x.turn, 'actors')) return talk(x.turn, '', '', `لقب جديد لفريق {a}: «${nameOf('actors')}»`); if (x.got >= 6) talk(x.turn, 'actgood'); else if (x.got < 2) talk(1 - x.turn, 'actbad'); };
 const actWord = () => { const x = S.act, f = free('acts', ACTS.length); if (x.n >= x.cap || !f.length) { stop(); x.st = 'done'; x.dry = true; return; } x.w = rnd(f); x.n++; mark('acts', x.w); };
 
 /* ===== الأوامر ===== */
 const A = {
   go: v => go(v),
-  home: () => { if (unsaved()) return A.quitmake(); const busy = ['ask', 'hexask', 'list', 'act', 'race'].includes(S.view); if (!busy) return go('home'); T.was = !!T.id; stop(); drawClock(); dialog(`<h2>ترجعون للرئيسية؟</h2><p>${S.view === 'ask' ? 'السؤال يرجع للوحة، واللوحة تنحفظ.' : S.view === 'hexask' ? 'لوحة الحروف تنحفظ.' : 'هالجولة ما تنحسب.'}</p><div class="row">${btn('leave', 'الرئيسية', '', 'sun')}${btn('shut', 'كمّل اللعب', '', 'thin')}</div>`); },
+  home: () => { if (unsaved()) return A.quitmake(); const busy = BUSY.includes(S.view); if (!busy) return go('home'); T.was = !!T.id; stop(); drawClock(); dialog(`<h2>ترجعون للرئيسية؟</h2><p>${S.view === 'ask' ? 'السؤال يرجع للوحة، واللوحة تنحفظ.' : S.view === 'hexask' ? 'لوحة الحروف تنحفظ.' : S.view === 'mines' ? 'اللوحة تنحفظ، وتكملون زرع الألغام بعدين.' : S.view === 'bet' ? 'الرهان ينحفظ وتكملونه بعدين.' : 'هالجولة ما تنحسب.'}</p><div class="row">${btn('leave', 'الرئيسية', '', 'sun')}${btn('shut', 'كمّل اللعب', '', 'thin')}</div>`); },
   leave: () => { if (unsaved()) return A.quitmake(); if (S.view === 'ask') { A.back(); } go('home'); },
   /* زر القائمة، وزر الرجوع وسط اللعب */
-  menu: () => { if (!over.querySelector('.pause')) { T.was = !!T.id; stop(); drawClock(); } const busy = ['ask', 'hexask', 'list', 'act', 'race'].includes(S.view);
-    dialog(`<div class="pause"><h2>${busy ? 'وقفنا اللعب' : 'القائمة'}</h2>${btn('shut', S.view === 'home' ? 'إغلاق' : 'كمّلوا', '', 'sun')}${tv() && S.view === 'hex' && !S.hex.m ? btn('hexnew', 'لوحة حروف جديدة', '', 'thin') : ''}${btn('mute', S.mute ? 'شغّلوا الصوت' : 'اكتموا الصوت', '', 'thin')}${btn('help', 'كيف نتنقل بالريموت؟', '', 'thin')}${APP || !document.fullscreenEnabled ? '' : btn('full', 'ملء الشاشة', '', 'thin')}${S.view === 'home' ? '' : btn('leave', 'الرئيسية', '', 'thin')}${busy && !['ask', 'hexask'].includes(S.view) ? '<p>إذا رحتوا للرئيسية هالجولة ما تنحسب.</p>' : ''}${S.view === 'home' ? `<p class="ver">النسخة ${window.GAME_VERSION}</p>` : ''}</div>`); },
+  menu: () => { if (!over.querySelector('.pause')) { T.was = !!T.id; stop(); drawClock(); } const busy = BUSY.includes(S.view);
+    dialog(`<div class="pause"><h2>${busy ? 'وقفنا اللعب' : 'القائمة'}</h2>${btn('shut', S.view === 'home' ? 'إغلاق' : 'كمّلوا', '', 'sun')}${tv() && S.view === 'hex' && !S.hex.m ? btn('hexnew', 'لوحة حروف جديدة', '', 'thin') : ''}${btn('mute', S.mute ? 'شغّلوا الصوت' : 'اكتموا الصوت', '', 'thin')}${btn('quiet', S.quiet ? 'خلوا الدلة والفنجان يتكلمون' : 'سكّتوا الدلة والفنجان', '', 'thin')}${btn('help', 'كيف نتنقل بالريموت؟', '', 'thin')}${APP || !document.fullscreenEnabled ? '' : btn('full', 'ملء الشاشة', '', 'thin')}${S.view === 'home' ? '' : btn('leave', 'الرئيسية', '', 'thin')}${busy && !KEEPS.includes(S.view) ? '<p>إذا رحتوا للرئيسية هالجولة ما تنحسب.</p>' : ''}${S.view === 'home' ? `<p class="ver">النسخة ${window.GAME_VERSION}</p>` : ''}</div>`); },
   help: () => dialog(`<div class="help">${REMOTE}<dl><dt>الأسهم</dt><dd>تنقل الإطار الأصفر من خانة لخانة</dd><dt>OK</dt><dd>يختار الخانة اللي عليها الإطار</dd><dt>رجوع</dt><dd>يرجع خطوة، ووسط اللعب يوقف ويفتح القائمة</dd><dt>في «مين أسرع؟»</dt><dd>السهم اليمين زر ${team(0)}، واليسار زر ${team(1)}. حطوا الريموت بينكم.</dd></dl>${btn('shut', 'فهمنا', '', 'sun')}</div>`),
   name: v => { const t = +v; Keys.open({ dialog, title: `اسم الفريق ${t ? 'الثاني' : 'الأول'}`, value: S.names[t], max: 14, presets: ['الدلّة', 'الفنجان', 'الفطاحل', 'الصقور', 'العيال', 'الكبار', 'الشباب', 'البنات'].filter(n => n !== S.names[1 - t]), done: x => { const n = x || ['الدلّة', 'الفنجان'][t]; if (n === S.names[1 - t]) { toast(SAME); return false; } S.names[t] = n; shut(); render(); } }); },
   edit: v => { const d = S.draft, i = +v[1], k = v[0] === 'q' ? 1 : 2, n = v === 'n'; Keys.open({ dialog, title: n ? 'اسم الفئة' : `${k === 1 ? 'السؤال' : 'جواب السؤال'} ${i + 1}`, value: n ? d.name : d.q[i][k], max: n ? 20 : k === 1 ? 120 : 80, done: x => { if (n) d.name = x; else d.q[i][k] = x; shut(); render(); } }); },
@@ -308,29 +372,45 @@ const A = {
   own: () => go('own'),
   shut: () => { shut(); if (T.was) { T.was = false; run(); } },
   mode: id => half(id) ? dialog(`<h2>عندكم «${MODE[id].name}» ما كملت</h2><p>إذا بدأتوا وحدة جديدة تنمسح القديمة ونقاطها.</p><div class="row">${btn('go', 'كمّلوا القديمة', id, 'sun first')}${btn('modenew', 'ابدأوا جديدة', id, 'thin')}</div><div class="row">${btn('shut', 'رجوع', '', 'thin')}</div>`) : A.modenew(id),
-  modenew: id => { S.inMatch = false; A[MODE[id].start](); },
-  matchnew: () => { S.match = { log: [], final: null }; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('match'); },
-  stage: () => { S.inMatch = true; const id = ORDER[S.match.log.length]; if (!id) return raceStart(true); if (['board', 'hex'].includes(id) && S[id]?.m) return go(id);
+  modenew: id => { S.inMatch = false; news = []; A[MODE[id].start](); },
+  matchnew: () => { news = []; S.match = { log: [], final: null }; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('match'); },
+  stage: () => { S.inMatch = true; const id = ORDER[S.match.log.length]; news = []; if (tied()) return raceStart(true); if (['board', 'hex'].includes(id) && S[id]?.m) return go(id);
     if (half(id)) return dialog(`<h2>عندكم «${MODE[id].name}» ما كملت برا التحدي</h2><p>إذا بدأتوا فقرة التحدي تنمسح القديمة ونقاطها.</p><div class="row">${btn('stagego', 'ابدأوا الفقرة', id, 'sun')}${btn('shut', 'رجوع', '', 'thin')}</div>`); A.stagego(id); },
   stagego: id => { S.inMatch = true; A[MODE[id].start](); },
+  betnew: () => { const m = S.match; if (m.bet) { if (m.bet.st === 'ask') clock(SECS.bet, null, false); return go('bet'); }
+    let from = []; for (const l of [3, 2, 1]) { from = BANK.map(c => [c, shuffle(forRace(c, l))]).filter(x => x[1].length > 1); if (from.length) break; }
+    if (!from.length) { toast('ما بقت أسئلة جديدة للرهان'); return A.betskip(); }
+    const [c, ids] = rnd(from), w = lead(); m.bet = { id: c.id, c: c.name, q: ids.slice(0, 2), sum: [0, 1].map(t => 1000 + 1000 * wonBy(t)), put: [null, null], ok: [null, null], first: w, t: w, st: 'put' }; go('bet'); },
+  betskip: () => crown(lead(), 'skip'),
+  betput: v => { const b = S.match.bet; if (b.st !== 'put') return; b.put[b.t] = b.sum[b.t] / +v; beep(700, .15); if (v === '1') b.all = [...(b.all || []), b.t]; if (b.t === b.first) b.t = 1 - b.t; else { b.t = b.first; b.st = 'ready'; } render(); },
+  betask: () => { const b = S.match.bet; b.st = 'ask'; mark(b.id, b.q[b.t]); hushTalk(); clock(SECS.bet); render(); scrollTo(0, 0); },
+  betshow: () => { S.match.bet.st = 'show'; stop(); render(); },
+  betok: v => { const m = S.match, b = m.bet, t = b.t, ok = v === '1'; if (b.st !== 'show') return; b.ok[t] = ok; b.sum[t] += ok ? b.put[t] : -b.put[t]; ok ? good() : bad(); if (ok && b.all?.includes(t)) earn(t, 'brave');
+    const o = 1 - t; if (t === b.first && b.sum[o] + b.put[o] >= b.sum[t]) { b.t = o; b.st = 'ready'; render(); react(ok ? t : null, t, { id: b.id, plus: `${ok ? '+' : '−'}${b.put[t]}` }); return; }
+    react(ok ? t : null, t, { id: b.id, mute: true }); if (b.sum[0] === b.sum[1]) { m.tie = true; delete m.bet; go('match'); return toast('تعادل بعد الرهان! سؤال الحسم يحددها'); } crown(+(b.sum[1] > b.sum[0]), 'bet'); },
+  mineopen: () => { S.board.plant.st = 'pick'; render(); },
+  mineset: v => { const b = S.board, p = b.plant; if (p?.st !== 'pick') return; b.mines[p.t] = v; beep(300, .15); if (p.t) { delete b.plant; go('board'); toast('الألغام انزرعت، فتحوا عيونكم'); } else { b.plant = { t: 1, st: 'close' }; render(); toast('انزرع! فتحوا عيونكم'); } },
+  nomines: () => { S.board.mines = [null, null]; delete S.board.plant; go('board'); },
   matchend: () => dialog(`<h2>تلغون التحدي؟</h2><p>نتيجة التحدي تضيع، ونتيجة السهرة تبقى.</p><div class="row">${btn('matchendok', 'ألغوا التحدي', '', 'sun')}${btn('shut', 'كمّلوا', '', 'thin')}</div>`),
   matchendok: () => { delete S.match; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('home'); },
   again: () => dialog(`<h2>تعيدون كل الأسئلة من جديد؟</h2><p>بينمسح سجل الأسئلة اللي لعبتوها، وبترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'امسحوا السجل', 'all', 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`),
-  refill: v => { refill(KEYS[v] ? KEYS[v]() : [v]); shut(); if (MODE[v]) return v === 'race' && S.inMatch && S.match && !ORDER[S.match.log.length] ? raceStart(true) : A[MODE[v].start](); toast(v === 'all' ? 'رجعت كل الأسئلة جديدة' : 'رجعت أسئلة الفئة جديدة'); render(); },
+  refill: v => { refill(KEYS[v] ? KEYS[v]() : [v]); shut(); if (MODE[v]) return v === 'race' && S.inMatch && S.match && tied() ? raceStart(true) : A[MODE[v].start](); toast(v === 'all' ? 'رجعت كل الأسئلة جديدة' : 'رجعت أسئلة الفئة جديدة'); render(); },
   zero: () => { S.wins = [0, 0]; render(); },
   mute: () => { S.mute = !S.mute; render(); if (over.querySelector('.pause')) A.menu(); },
+  quiet: () => { S.quiet = !S.quiet; hushTalk(); save(); if (over.querySelector('.pause')) return A.menu(); render(); toast(S.quiet ? 'سكتت الدلة والفنجان' : 'رجعوا يتكلمون'); },
+  titles: () => go('titles'),
   full: () => { const d = document; (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.() ?? Promise.reject())?.catch?.(() => toast('ملء الشاشة مو متاح هنا')); },
   clock: () => { if (T.id) stop(); else { if (!T.left) T.left = T.total; run(); } drawClock(); },
 
   setup: () => { S.pick = S.pick.filter(id => cats().some(c => c.id === id && rounds(c))); go('setup'); },
   cat: v => { const c = cats().find(x => x.id === v), i = S.pick.indexOf(v); if (i < 0 && !rounds(c)) return dialog(`<h2>خلصتوا أسئلة «${esc(c.name)}»</h2><p>إذا عدتوها بترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'أعيدوها من الأول', v, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`); if (i >= 0) S.pick.splice(i, 1); else if (S.pick.length < 6) S.pick.push(v); else return toast('اخترتوا ست فئات. شيلوا وحدة أول'); beep(500 + S.pick.length * 60); render(); if (S.pick.length === 6 && root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]')); },
   rand: () => { S.pick = shuffle(cats().filter(rounds).map(c => c.id)).slice(0, 6); beep(700); render(); if (root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]:not(:disabled)') || Nav.now()); },
-  start: () => { if (S.pick.length !== 6) return; newBoard(); go('board'); },
-  ask: v => { const [c, i] = v.split(',').map(Number), b = S.board; delete b.snap; const p = b.prev; b.prev = null; const snap = JSON.stringify(b); b.prev = p; b.snap = snap; b.cur = { c, i, show: false }; mark(b.cats[c].id, b.cats[c].qs[i].i); clock(SECS.board); S.view = 'ask'; beep(440); render(); scrollTo(0, 0); },
+  start: () => { if (S.pick.length !== 6) return; const m = news; newBoard(); news = inM() ? m : []; go('board'); },
+  ask: v => { const [c, i] = v.split(',').map(Number), b = S.board, t = b.turn, v_ = b.cats[c].qs[i].v, hit = b.mines?.[1 - t] === v; if (hit) { b.mines[1 - t] = null; b.score[t] -= v_; earn(1 - t, 'miner'); } delete b.snap; const p = b.prev; b.prev = null; const snap = JSON.stringify(b); b.prev = p; b.snap = snap; b.cur = { c, i, show: false }; mark(b.cats[c].id, b.cats[c].qs[i].i); clock(SECS.board); S.view = 'ask'; beep(440); hushTalk(); render(); scrollTo(0, 0); if (hit) boom(t, v_); },
   back: () => { const b = S.board, p = b.prev; S.board = { ...JSON.parse(b.snap), prev: p }; go('board'); },
   show: () => { S.board.cur.show = true; stop(); render(); },
   give: v => give(v === 'x' ? null : +v),
-  undo: () => { const p = S.board.prev; if (!p) return; S.board = { ...JSON.parse(p), prev: null }; toast('رجعنا سؤال'); render(); },
+  undo: () => { const b = S.board, p = b.prev; if (!p) return; S.board = { ...JSON.parse(p), prev: null }; if (b.mem) [S.glory, S.run] = JSON.parse(b.mem); toast('رجعنا سؤال'); render(); },
   perk: v => { const [p, t] = [v.split(',')[0], +v.split(',')[1]], b = S.board; if (!canPerk(p, t)) return; b.perk[t][p] = 1; beep(900, .2);
     if (p === 'dbl') b.arm = t; if (p === 'block') b.cur.block = true; if (p === 'steal') { b.cur.steal = t; clock(SECS.board); } render(); if (p === 'wheel') spin(); },
   wheelok: v => wheelDo(+v),
@@ -350,8 +430,8 @@ const A = {
   unlock: v => { const h = S.hex, t = +v; if (h.fixing === t) h.fixing = null; else { if (!h.own.includes(1 - t)) return toast('المنافس ما عنده خلايا للحين'); h.fixing = t; } render(); if (h.fixing !== null && root.classList.contains('keys')) Nav.focus(app.querySelector('.cell:not(.off)')); },
   hexshow: () => { S.hex.show = true; stop(); render(); },
   hexback: () => go('hex'),
-  hexgive: v => { const h = S.hex; delete h.q[h.cur]; h.show = false; if (v !== 'x') { const t = +v; h.own[h.cur] = t; h.score[t]++; good(); if (linked(h.own, t)) return finish('hex', t, true); } else bad(); h.turn = 1 - h.turn;
-    if (!h.own.includes(null)) return finish('hex'); go('hex'); },
+  hexgive: v => { const h = S.hex; delete h.q[h.cur]; h.show = false; const turn = h.turn, w = v === 'x' ? null : +v; if (v !== 'x') { const t = +v; h.own[h.cur] = t; h.score[t]++; good(); if (linked(h.own, t)) return finish('hex', t, true); } else bad(); h.turn = 1 - h.turn;
+    if (!h.own.includes(null)) return finish('hex'); go('hex'); react(w, turn); },
 
   listnew: () => { const f = shuffle(free('lists', LISTS.length)).slice(0, 3); if (!f.length) return dry('list'); mark('lists', f[0]); S.list = { order: f, n: 0, by: {}, turn: first(), first: first(), m: inM(), score: [0, 0], used: [0, 0], armed: null, shown: false }; go('list'); listClock(); },
   shield: v => { const L = S.list; L.armed = L.armed === +v ? null : +v; render(); },
@@ -360,16 +440,16 @@ const A = {
   listnext: () => { const L = S.list; if (L.n + 1 >= L.order.length) return finish('list'); L.n++; mark('lists', L.order[L.n]); L.by = {}; L.shown = false; L.turn = (L.n + (L.first || 0)) % 2; L.armed = null; render(); listClock(); scrollTo(0, 0); },
 
   actnew: () => { if (free('acts', ACTS.length).length < 40) return dry('act'); const t = first(); S.act = { turn: t, r: 0, score: [0, 0], st: 'ready', got: 0, m: inM() }; go('act'); },
-  actgo: () => { const x = S.act; Object.assign(x, { st: 'play', got: 0, n: 0, dry: false, cap: Math.floor(free('acts', ACTS.length).length / (4 - x.r)) }); clock(SECS.act, () => { x.st = 'done'; render(); }); actWord(); render(); },
+  actgo: () => { const x = S.act; Object.assign(x, { st: 'play', got: 0, n: 0, dry: false, cap: Math.floor(free('acts', ACTS.length).length / (4 - x.r)) }); clock(SECS.act, actDone); actWord(); render(); },
   actok: () => { const x = S.act; x.got++; x.score[x.turn] += 100; good(); actWord(); render(); },
   actskip: () => { beep(300); actWord(); render(); },
   actnext: () => { const x = S.act; if (x.r >= 3) return finish('act'); x.r++; x.turn = 1 - x.turn; x.st = 'ready'; render(); },
 
   racenew: () => raceStart(false),
   buzz: v => { const r = S.race; if (S.view !== 'race' || !r || r.done || r.by !== null || over.innerHTML) return; r.by = +v; beep(r.by ? 620 : 880, .25, 'square'); raceClock(); render(); },
-  opt: v => { const r = S.race, q = r.q; if (r.done || r.by === null) return; if (q.o[+v] !== q.a) return raceMiss(+v); stop(); r.done = true; r.win = r.by; r.score[r.by] += RACE_PTS[q.l]; hush(); good(); render(); },
-  racego: () => { const r = S.race; if (r.sudden && r.win !== null) { S.match.final = r.win; S.wins[r.win]++; delete S.race; good(); return go('match'); }
-    if (!r.sudden && ++r.n >= RACE.length) return finish('race'); hush(); if (!raceDraw()) return r.sudden ? (go('match'), dry('race')) : finish('race'); raceClock(); render(); scrollTo(0, 0); },
+  opt: v => { const r = S.race, q = r.q; if (r.done || r.by === null) return; if (q.o[+v] !== q.a) return raceMiss(+v); stop(); r.done = true; r.win = r.by; r.score[r.by] += RACE_PTS[q.l]; (r.hits ??= [0, 0])[r.by]++; hush(); good(); render(); react(r.by, null, { id: q.id }); },
+  racego: () => { const r = S.race; if (r.sudden && r.win !== null) { const w = r.win; delete S.race; return crown(w, 'sudden'); }
+    if (!r.sudden && ++r.n >= RACE.length) return finish('race'); hush(); if (!raceDraw()) return r.sudden ? (go('match'), dry('race')) : finish('race'); hushTalk(); raceClock(); render(); scrollTo(0, 0); },
 
   make: v => { S.draft = makeDraft(S.custom.find(c => c.id === v)); go('make'); },
   quitmake: () => unsaved() ? dialog(`<h2>تطلعون بدون حفظ؟</h2><p>اللي كتبتوه بيضيع.</p><div class="row">${btn('shut', 'كمّلوا الكتابة', '', 'sun')}${btn('dropdraft', 'اطلعوا بدون حفظ', '', 'thin')}</div>`) : A.dropdraft(),
@@ -378,10 +458,10 @@ const A = {
   unmakeok: v => { S.custom = S.custom.filter(c => c.id !== v); S.pick = S.pick.filter(id => id !== v); delete S.used[v]; shut(); render(); },
 };
 const guess = (txt, i, again) => { const L = S.list; L.quiet = 0;
-    if (i < 0) { bad(); toast(`«${txt.trim()}» مو في القائمة`); return listPass(); }
+    if (i < 0) { react(null, L.turn, { mute: true }); bad(); toast(`«${txt.trim()}» مو في القائمة`); return listPass(); }
     if (L.by[i] !== undefined) { again(); return toast('انقالت قبل، جيبوا غيرها'); }
     let v = listVal(i); if (L.armed !== null) { L.used[L.armed] = 1; if (v < 0) v = 0; } L.by[i] = L.turn; L.score[L.turn] += v;
-    if (listVal(i) < 0) { bad(); toast(v ? 'فخ! انخصم 200' : 'فخ! بس الحصانة حمتكم'); } else { good(); toast(`صح! +${v}`); }
+    if (listVal(i) < 0) { bad(); toast(v ? 'فخ! انخصم 200' : 'فخ! بس الحصانة حمتكم'); } else { const n = news.length; react(L.turn, null, { mute: true }); good(); if (news.length === n) toast(`صح! +${v}`); }
     if ([...Array(10).keys()].every(k => L.by[k] !== undefined)) { stop(); L.shown = true; return render(); } listPass(); };
 const F = {
   guess: () => { const el = document.getElementById('guess'); if (el.value.trim()) guess(el.value, match(el.value, LISTS[S.list.order[S.list.n]]), () => { el.value = ''; }); },
@@ -396,9 +476,9 @@ function rescue(e) { console.error(e); stop(); for (const k of ['board', 'hex', 
   S.view = 'home'; over.innerHTML = ''; Keys.close(); try { draw(); } catch { S = { ...fresh(), names: S.names, used: S.used, era: S.era }; draw(); } toast('صار خلل في الجولة ورجعناكم للرئيسية'); }
 function draw() {
   root.classList.toggle('tv', WIDE.matches || (APP && innerWidth > innerHeight)); root.classList.toggle('app', APP);
-  const need = { ask: 'board', hexask: 'hex', make: 'draft', home: 'names', setup: 'names', own: 'names' }[S.view] || S.view;
-  if (!V[S.view] || !S[need]) S.view = 'home';
-  top_.innerHTML = tv() ? `<button class="logo skip" tabindex="-1" data-a="home">${NAME}</button><span></span>${S.view === 'home' ? [['own', 'فئاتكم', 'mine'], ['again', 'أعيدوا الأسئلة', 'wheel'], ['zero', 'صفّروا السهرة', 'block'], ['mute', S.mute ? 'الصوت مكتوم' : 'الصوت شغال', S.mute ? 'mute' : 'sound'], ['menu', 'القائمة', 'list_']].filter(([a]) => a !== 'zero' || S.wins[0] + S.wins[1]).map(([a, l, i]) => `<button data-a="${a}" data-h="${{ own: 'اصنعوا فئات بأسئلتكم الخاصة.', again: `السؤال اللي ينلعب ما يرجع. السجل محفوظ ${cloud.ready ? 'في حسابكم' : save.off ? 'لين تسكرون الصفحة بس' : 'على هذا الجهاز'}.`, zero: 'ترجع نتيجة السهرة صفر لصفر.' }[a] || ''}">${icon(i)}${l}</button>`).join('') : `<button data-a="menu">${icon('list_')}القائمة</button>`}` : `<button class="logo" data-a="home">${NAME}</button><span></span><button data-a="mute" aria-label="${S.mute ? 'شغّل الصوت' : 'اكتم الصوت'}">${icon(S.mute ? 'mute' : 'sound')}</button><button data-a="full" aria-label="ملء الشاشة">${icon('full')}</button>`;
+  const need = { ask: 'board', hexask: 'hex', make: 'draft', home: 'names', setup: 'names', own: 'names', titles: 'names', bet: 'match', mines: 'board' }[S.view] || S.view;
+  if (!V[S.view] || !S[need]) S.view = 'home'; if (S.view === 'bet' && !S.match.bet) S.view = 'match'; if (S.view === 'mines' && !S.board.plant) S.view = 'board';
+  top_.innerHTML = tv() ? `<button class="logo skip" tabindex="-1" data-a="home">${NAME}</button><span></span>${S.view === 'home' ? [['own', 'فئاتكم', 'mine'], ['again', 'أعيدوا الأسئلة', 'wheel'], ['zero', 'صفّروا السهرة', 'block'], ['titles', 'الألقاب', 'cup'], ['menu', 'القائمة', 'list_']].filter(([a]) => a !== 'zero' || S.wins[0] + S.wins[1]).map(([a, l, i]) => `<button data-a="${a}" data-h="${{ own: 'اصنعوا فئات بأسئلتكم الخاصة.', again: `السؤال اللي ينلعب ما يرجع. السجل محفوظ ${cloud.ready ? 'في حسابكم' : save.off ? 'لين تسكرون الصفحة بس' : 'على هذا الجهاز'}.`, zero: 'ترجع نتيجة السهرة صفر لصفر.', titles: 'ألقاب تكسبونها من لعبكم، وتبقى مع فريقكم.' }[a] || ''}">${icon(i)}${l}</button>`).join('') : `<button data-a="menu">${icon('list_')}القائمة</button>`}` : `<button class="logo" data-a="home">${NAME}</button><span></span><button data-a="mute" aria-label="${S.mute ? 'شغّل الصوت' : 'اكتم الصوت'}">${icon(S.mute ? 'mute' : 'sound')}</button><button data-a="quiet" aria-label="${S.quiet ? 'خلوا الدلة والفنجان يتكلمون' : 'سكّتوا الدلة والفنجان'}" class="${S.quiet ? 'offed' : ''}">${icon('proverbs')}</button><button data-a="full" aria-label="ملء الشاشة">${icon('full')}</button>`;
   document.body.dataset.view = S.view; app.innerHTML = V[S.view](); drawClock(); save();
   if (!tv() && S.view === 'list' && matchMedia('(hover: hover)').matches) document.getElementById('guess')?.focus({ preventScroll: true }); else if (tv() || root.classList.contains('keys')) S.view === 'race' && S.race && !S.race.done && S.race.by === null ? Nav.clear() : Nav.after(S.view);
 }
@@ -409,13 +489,13 @@ document.addEventListener('pointerdown', e => { const b = e.target.closest?.('[d
 /* زر الرجوع في الريموت. ترجع false إذا المفروض نطلع من التطبيق */
 const back = () => { if (over.innerHTML) { if (over.querySelector('.wheel')) return true; if (Keys.on || over.querySelector('[data-a=shut]')) A.shut(); return true; }
   const v = S.view; if (v === 'home') return false;
-  if (v === 'ask' && !S.board.cur.show) A.back(); else if (v === 'hexask' && !S.hex.show) A.hexback(); else if (['ask', 'hexask', 'list', 'act', 'race'].includes(v)) A.menu(); else if (v === 'make') A.quitmake(); else if (v === 'end' && S.end.m && S.match) go('match'); else go('home'); return true; };
+  if (v === 'ask' && !S.board.cur.show) A.back(); else if (v === 'hexask' && !S.hex.show) A.hexback(); else if (BUSY.includes(v)) A.menu(); else if (v === 'make') A.quitmake(); else if (v === 'end' && S.end.m && S.match) go('match'); else go('home'); return true; };
 window.tvBack = back;
 /* تطبيق التلفزيون يرسل ضغطات الريموت من هنا، ويوقف اللعب إذا طلعتوا للشاشة الرئيسية */
 window.tvKey = (key, repeat) => (over.contains(document.activeElement) || app.contains(document.activeElement) ? document.activeElement : document.body).dispatchEvent(new KeyboardEvent('keydown', { key, repeat: !!repeat, bubbles: true, cancelable: true }));
 /* التطبيق يسأل قبل ما يشغل نسخة جديدة نزلت: بس من الشاشة الرئيسية، ما نقطع لعب أحد */
 window.tvIdle = () => S.view === 'home' && !over.innerHTML;
-window.tvPause = () => { if (['ask', 'hexask', 'list', 'act', 'race'].includes(S.view) && !over.innerHTML) A.menu(); };
+window.tvPause = () => { if (BUSY.includes(S.view) && !over.innerHTML) A.menu(); };
 /* وفي المتصفح: إذا رحتوا لصفحة ثانية والوقت يمشي نوقفه */
 document.addEventListener('visibilitychange', () => { if (document.hidden && T.id) window.tvPause(); });
 let lock = 0;
@@ -448,6 +528,9 @@ const start = d => { if (TVUA) Nav.keysOn(true); S = clean(d?.S || load()); let 
     if (S.hex && !S.hex.q) { if (['hex', 'hexask'].includes(S.view)) { S.hex.q = {}; S.view = 'hex'; } else delete S.hex; }
     if (S.list && S.list.m === undefined && S.view === 'list') { S.list.order.slice(0, S.list.n + 1).forEach(i => mark('lists', i)); S.list.m = false; }
     /* بعد التحديث: الوقت يبدأ من جديد وهو واقف */
+    if (!(S.ver >= 6) && S.match) { const m = S.match; if (m.final !== null) m.how = 'sudden'; else if (lead() !== null) { m.final = lead(); m.how = 'skip'; } }
+    if (S.board?.plant) S.board.plant.st = 'close'; if (S.view === 'bet' && S.match?.bet?.st === 'ask') clock(SECS.bet, null, false);
+    for (const k of ['good', 'bad']) if (!Array.isArray(S.run[k])) S.run = fresh().run;
     if (S.view === 'ask') clock(SECS.board, null, false); if (S.view === 'hexask') clock(SECS.hex, null, false);
     if (S.view === 'list' && S.list && !S.list.shown) { listClock(); stop(); }
     if (S.view === 'act' && S.act?.st === 'play') { S.act.st = 'ready'; S.act.score[S.act.turn] -= S.act.got * 100; S.act.got = 0; }

@@ -23,6 +23,8 @@ const ART = {
     <path d="M24 92h122" stroke="#fff4e2" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/>
     ${eyes(68, 100, 114, 10)}<path d="M72 136q13 13 26 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>`,
 
+  mine: `<svg viewBox="0 0 120 120" class="mascot" aria-hidden="true"><path d="M74 26c4-14 16-18 26-12" fill="none" stroke="#a84500" stroke-width="6" stroke-linecap="round"/><path d="M102 2l3 9 9-3-6 8 7 6-10 1-1 9-5-8-9 3 5-8-6-7 10 1z" fill="#ffd34d" stroke="#ff5a4d" stroke-width="2"/><rect x="54" y="24" width="26" height="16" rx="5" fill="#4d0719" transform="rotate(14 67 32)"/><circle cx="56" cy="74" r="42" fill="#2a0a12"/><path d="M28 62a30 30 0 0 1 20-19" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".45"/>${eyes(44, 70, 74, 9)}<path d="M46 96q11-9 22 0" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M34 62l14 5M80 62l-14 5" stroke="#ff5a4d" stroke-width="4" stroke-linecap="round"/></svg>`,
+
   lantern: `<svg viewBox="0 0 60 130" class="lantern" aria-hidden="true"><path d="M30 0v34" stroke="#ffd34d" stroke-width="3"/><path d="M16 48l14-16 14 16z" fill="#ffd34d"/><path d="M12 48h36l6 40H6z" fill="#ff9f2e"/><path d="M30 48v40M18 48l-4 40M42 48l4 40" stroke="#7a0f2b" stroke-width="2.5"/><path d="M6 88h48l-10 14H16z" fill="#ffd34d"/><circle cx="30" cy="110" r="5" fill="#ffd34d"/></svg>`,
 };
 
@@ -100,6 +102,8 @@ const I = {
   poetry: '<path fill-rule="evenodd" d="M21.500 2C12.500 2 6.500 7 5.500 15l-3 6 2 1 3-5c8 0 12.500-5.500 14-15zM8.500 14c2-4 5-7 9-9.300-3 3-5.500 5.800-7.300 9.300z"/>',
   tech: '<path fill-rule="evenodd" d="M8 2h2v3h4V2h2v3h3v3h3v2h-3v4h3v2h-3v3h-3v3h-2v-3h-4v3H8v-3H5v-3H2v-2h3v-4H2V8h3V5h3zm1 7v6h6V9z"/>',
   list_: '<path d="M3 5h18v3H3zM3 10.500h18v3H3zM3 16h18v3H3z"/>',
+  cup: '<path fill-rule="evenodd" d="M6 2h12v2h4v3c0 3-2 5-5 5.300A6 6 0 0 1 13.200 15V19H17v3H7v-3h3.800v-4A6 6 0 0 1 7 12.300C4 12 2 10 2 7V4h4zm0 4H4v1c0 1.500.8 2.600 2.200 3zm12 0v4c1.300-.4 2-1.500 2-3V6z"/>',
+  boom: '<path d="M15.500 5.500l1.600-1.600 1.400 1.400 1.800-2.300 1.200 1-2 2.400 1.700 1.700-1.700 1.700A8.500 8.500 0 1 1 15.500 5.500zM6 11.500l1.800.9A4 4 0 0 1 10.500 10L10 8a6 6 0 0 0-4 3.500z"/>',
   mine: '<path d="M12 2l3 6.500 7 .8-5.200 4.800 1.500 7L12 17.500 5.700 21l1.500-7L2 9.300l7-.8z"/>',
   dbl: '<path d="M3 8h9v2.500L7.500 15H12v3H3v-2.500L8 11H3zm11 1l2 2.500L18 9h3l-3.500 4.500L21 18h-3l-2-2.500L14 18h-3l3.500-4.500z"/>',
   block: '<path d="M12 2l9 3v7c0 5-4 8.500-9 10-5-1.500-9-5-9-10V5zM7 11v2.500h10V11z"/>',

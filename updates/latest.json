@@ -1,16 +1,16 @@
 {
- "version": 5,
+ "version": 6,
  "minApp": 2,
  "files": [
   {
    "name": "app.js",
-   "size": 68817,
-   "sha256": "6fbca6dd050f5ea75d8ddbf8c00ba5af3c9b32f47a58cf98e765d155d501f11b"
+   "size": 83696,
+   "sha256": "1ee2eb2d571e6a89549442a9187a1582d8d84209295896ab81dd19e76741ddf6"
   },
   {
    "name": "art.js",
-   "size": 17059,
-   "sha256": "6d23a4405f3e6fe6d6ee1d884be20f9f75cb5dcf829faa4924fd0a114ae1ccef"
+   "size": 18247,
+   "sha256": "df3b639722c5e5f76a89b87a853e78a520cd98f42550ed94f6eddd6209278eba"
   },
   {
    "name": "fonts.css",
@@ -18,14 +18,19 @@
    "sha256": "1b3ccbf7c7c38772f5f6c3d8e4ec0b893cd323f618b4d8d6b330e5af98f3d802"
   },
   {
+   "name": "fun.js",
+   "size": 5504,
+   "sha256": "1adae18dcc6fec40b2a67af77bbbe0a0ea142917ef853a152b103f6bbcb9645e"
+  },
+  {
    "name": "index.html",
-   "size": 1497,
-   "sha256": "e83870891813538cd63730ea9ebe5f02957d1aead4911809bcd63a58483de0a3"
+   "size": 1528,
+   "sha256": "1a5e147b6f2e23c840f25e572e6c357d061c000897e46b74918e4f95f10e2589"
   },
   {
    "name": "nav.js",
-   "size": 9424,
-   "sha256": "7db468961b52b0e8a64420cef5071b4e201b619f7826dd427875d03cf20752c9"
+   "size": 9436,
+   "sha256": "ef44112768d5ddd9ab2ccd60261d6ed299c398e9259fa250fd1a324b8f855fe2"
   },
   {
    "name": "questions.js",
@@ -34,18 +39,18 @@
   },
   {
    "name": "style.css",
-   "size": 17106,
-   "sha256": "af23e8617d92e8dc8631dab87615befcb52667a3de30cefdd9459dd2a729205d"
+   "size": 19918,
+   "sha256": "92626dbb6b06feb783e7dc8c37caf3190730ede05703dd20dd67b177e49ec357"
   },
   {
    "name": "tv.css",
-   "size": 16020,
-   "sha256": "f044f984b0a94f3f8cf6e827fa3a929e35ac0c57e20d4eae62baccc6d306f191"
+   "size": 17937,
+   "sha256": "f952448b528e78d239df3b91f08ef25203d775f58a176e169d64ad9ed02559f3"
   },
   {
    "name": "version.js",
    "size": 197,
-   "sha256": "4a4643aff721184c54888f51b24e48cd795894bdf232df4fd7d6e6e5a3684cd2"
+   "sha256": "e00f9e359ea38a28d63d76a2063724cc73bcc79776b3f85d03bc38f45c23e77f"
   }
  ]
 }

@@ -33,7 +33,7 @@ const Nav = (() => {
   const watch = window.ResizeObserver ? new ResizeObserver(() => place(false)) : null; let seen = null;
   const focus = (e, glide = true) => { if (!e) return place(); if (watch && seen !== e) { if (seen) watch.unobserve(seen); watch.observe(seen = e); } e.focus({ preventScroll: true }); e.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (!over()?.innerHTML) mem[view] = key(e); hook.hint(e); place(glide); };
 
-  const START = { home: ['go|match', 'matchnew|'], board: [], hex: ['letter|12'], make: ['edit|n'], setup: [], act: ['actok|'], own: [] };
+  const START = { home: ['go|match', 'matchnew|'], board: [], hex: ['letter|12'], make: ['edit|n'], setup: [], act: ['actok|'], own: [], titles: [] };
   const byKey = k => k && all().find(b => key(b.e) === k)?.e;
   const first = () => { const l = all(), q = s => l.find(b => b.e.matches(s))?.e;
     if (over()?.innerHTML) return q('.first') || q('[data-a=shut]') || l[0]?.e;

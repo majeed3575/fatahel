@@ -1,7 +1,7 @@
 /* يفحص ملفات اللعبة قبل البناء أو التنزيل: node check.js <مجلد اللعبة> [مجلد النسخة القديمة] */
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const [game, old] = process.argv.slice(2), bad = [], file = (d, f) => path.resolve(d, f);
-for (const f of ['version.js', 'questions.js', 'art.js', 'nav.js', 'app.js']) { const r = cp.spawnSync(process.execPath, ['--check', file(game, f)], { encoding: 'utf8' }); if (r.status) bad.push(`${f}: خطأ في الكود\n${r.stderr.split('\n').slice(0, 4).join('\n')}`); }
+for (const f of ['version.js', 'questions.js', 'fun.js', 'art.js', 'nav.js', 'app.js']) { const r = cp.spawnSync(process.execPath, ['--check', file(game, f)], { encoding: 'utf8' }); if (r.status) bad.push(`${f}: خطأ في الكود\n${r.stderr.split('\n').slice(0, 4).join('\n')}`); }
 if (!bad.length) {
   const read = d => new Function(fs.readFileSync(file(d, 'questions.js'), 'utf8') + '\nreturn { BANK, LETTERS, LISTS, ACTS };')(), { BANK, LETTERS, LISTS, ACTS } = read(game);
   const plain = s => String(s).replace(/[\u064B-\u0652\u2066\u2069]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[؟?.،«»]/g, '').replace(/\s+/g, ' ').trim(), text = s => typeof s === 'string' && !!s.trim(), seen = new Map();
