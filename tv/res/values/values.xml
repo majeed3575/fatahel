@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">فطاحل</string>
+  <string name="old_webview">تلفزيونكم يحتاج تحديث «Android System WebView».\nافتحوا متجر Google Play في التلفزيون وحدّثوه، وبعدها شغلوا اللعبة.</string>
+  <color name="bg">#7a0f2b</color>
+  <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowFullscreen">true</item>
+    <item name="android:windowBackground">@color/bg</item>
+    <item name="android:windowContentOverlay">@null</item>
+  </style>
+</resources>

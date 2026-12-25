@@ -1,0 +1,460 @@
+{
+/* ===== إعدادات تقدر تغيرها ===== */
+const NAME = 'فطاحل';
+const TAGLINE = 'فريقين، شاشة وحدة، وخمس فقرات تكشف مين الفطحل.';
+const VALUES = { 1: 200, 2: 400, 3: 600 };
+const SECS = { board: 60, hex: 30, list: 30, act: 60, race: 20, buzz: 8 };
+const RACE = [1, 1, 1, 1, 2, 2, 2, 3, 3, 3];          // مستوى كل سؤال في «مين أسرع؟»
+const RACE_PTS = { 1: 100, 2: 200, 3: 300 };
+const ORDER = ['race', 'list', 'hex', 'act', 'board']; // ترتيب فقرات التحدي
+const TO_WIN = 3;                                      // كم فقرة تكفي للفوز بالتحدي
+const KEY = 'fatahel.v1';
+
+/* ===== الحالة ===== */
+const app = document.getElementById('app'), top_ = document.getElementById('top'), over = document.getElementById('over'), say = document.getElementById('say');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fresh = () => ({ view: 'home', names: ['الدلّة', 'الفنجان'], wins: [0, 0], used: {}, era: {}, custom: [], pick: [], mute: false, inMatch: false });
+let S = fresh();
+/* شاشة التلفزيون (وأي شاشة عريضة): كل شي في شاشة وحدة بدون نزول، والحجم يكبر مع الشاشة */
+const root = document.documentElement, WIDE = matchMedia('(min-width:940px) and (min-aspect-ratio:29/20)');
+const tv = () => root.classList.contains('tv');
+const APP = /FatahelTV/.test(navigator.userAgent), TVUA = APP || /Android TV|GoogleTV|SMART-TV|SmartTV|Tizen|Web0S|BRAVIA|AFT[A-Z]|HbbTV/i.test(navigator.userAgent);
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { save.off = true; /* التخزين مقفل: اللعبة تكمل بدون حفظ */ } };
+/* المحفوظ إذا كان ناقص أو خربان: ناخذ منه الصالح بس */
+const clean = d => { const f = fresh(), plain = o => o && typeof o === 'object' && !Array.isArray(o); if (!plain(d)) return f; const s = { ...f, ...d };
+  for (const k in f) if (Array.isArray(f[k]) ? !Array.isArray(s[k]) : typeof f[k] === 'object' ? !plain(s[k]) : typeof s[k] !== typeof f[k]) s[k] = f[k];
+  s.names = f.names.map((n, i) => typeof s.names[i] === 'string' && s.names[i] || n); s.wins = f.wins.map((_, i) => +s.wins[i] || 0);
+  for (const k in s.used) if (!Array.isArray(s.used[k])) delete s.used[k];
+  s.custom = s.custom.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string' && Array.isArray(c.q) && c.q.length === 6 && c.q.every(Array.isArray)); return s; };
+const cats = () => [...BANK, ...S.custom];
+
+/* ===== سجل الأسئلة: السؤال اللي انعرض ما يرجع =====
+   S.used = أرقام الأسئلة اللي انلعبت لكل فئة، وS.era يزيد لما تختارون إعادة الأسئلة */
+const LKEYS = Object.keys(LETTERS), lk = l => 'L' + LKEYS.indexOf(l);
+const rnd = a => a[Math.random() * a.length | 0];
+const free = (key, n, ok = () => true) => { const u = new Set(S.used[key]); return [...Array(n).keys()].filter(i => !u.has(i) && ok(i)); };
+const mark = (key, i) => { if (i === undefined) return; const u = S.used[key] ??= []; if (!u.includes(i)) { u.push(i); push(); } };
+const ofLevel = (c, l) => free(c.id, c.q.length, i => c.q[i][0] === l);
+const rounds = c => Math.min(...[1, 2, 3].map(l => ofLevel(c, l).length >> 1));
+const held = id => new Set(S.board?.cats.filter(c => c.id === id).flatMap(c => c.qs.map(q => q.i))); // أسئلة محجوزة في اللوحة المفتوحة
+const forRace = (c, l) => { const h = held(c.id); return ofLevel(c, l).filter(i => !h.has(i)); };
+const freeLetters = () => LKEYS.filter(l => free(lk(l), LETTERS[l].length).length);
+const stock = {
+  board: () => cats().reduce((n, c) => n + free(c.id, c.q.length).length, 0),
+  race: () => BANK.reduce((n, c) => n + free(c.id, c.q.length).length, 0),
+  hex: () => LKEYS.reduce((n, l) => n + free(lk(l), LETTERS[l].length).length, 0),
+  list: () => free('lists', LISTS.length).length,
+  act: () => free('acts', ACTS.length).length,
+};
+const KEYS = { race: () => BANK.map(c => c.id), hex: () => LKEYS.map(lk), list: () => ['lists'], act: () => ['acts'], all: () => [...cats().map(c => c.id), ...LKEYS.map(lk), 'lists', 'acts'] };
+/* نسخة 4 بدّلت أسئلة كثيرة في أماكنها: عهدها يبدأ من 1000، والسجل اللي قبله نخلي منه الأسئلة اللي بقت بس */
+const AGE = 1000;
+const lift = o => { for (const k of [...BANK.map(c => c.id), ...LKEYS.map(lk)]) if ((+o.era[k] || 0) < AGE) { if (Array.isArray(o.used[k])) o.used[k] = o.used[k].filter(i => KEPT[k]?.includes(i)); o.era[k] = (+o.era[k] || 0) + AGE; } return o; };
+/* لوحة مفتوحة من قبل التحديث: الخانات اللي ما انلعبت تاخذ أسئلة من المستوى الجديد */
+const renew = b => { for (const [x, c] of b.cats.entries()) { const now = BANK.find(k => k.id === c.id); if (!now) continue;
+    for (const [y, q] of c.qs.entries()) { const l = q.v / 200, is = now.q[q.i]; if (q.done !== null || b.cur && b.cur.c === x && b.cur.i === y || is && is[0] === l && is[1] === q.q) continue;
+      const i = rnd(ofLevel(now, l).filter(n => !c.qs.some(z => z.i === n))); if (i !== undefined) Object.assign(q, { q: now.q[i][1], a: now.q[i][2], p: now.q[i][6], i }); } }
+  b.prev = null; if (b.snap) { const { snap, ...rest } = b; b.snap = JSON.stringify({ ...rest, cur: null }); } };
+const refill = keys => { for (const k of keys) { S.used[k] = []; S.era[k] = (S.era[k] || 0) + 1; } push(); };
+
+/* السجل ينحفظ في حساب اللاعب إذا الصفحة مفتوحة من claude.ai، وإلا يبقى في المتصفح */
+const cloud = { ref: null, ready: false, busy: false, t: 0 };
+const mineOnly = k => !k.startsWith('my');
+const push = () => { if (!cloud.ready) return; clearTimeout(cloud.t); cloud.t = setTimeout(flush, 1200); };
+const flush = async () => { if (cloud.busy) return push(); cloud.busy = true;
+  const pick = o => Object.fromEntries(Object.entries(o).filter(([k]) => mineOnly(k)));
+  try { await cloud.ref.set({ used: pick(S.used), era: pick(S.era) }); } catch (e) { if (e?.code === 'unavailable' && !cloud.again) { cloud.again = true; setTimeout(push, 4000); } else cloud.ready = false; } finally { cloud.busy = false; } };
+/* يدمج السجلين: الأحدث عهدًا يغلب، وإذا تساووا نجمعهم. يرجع true إذا عندنا شي مو محفوظ في الحساب */
+const absorb = got => { const d = lift({ used: { ...got.used }, era: { ...got.era } }); let more = false; const list = x => Array.isArray(x) ? x.filter(Number.isInteger) : [];
+  for (const k of new Set([...Object.keys(d.used || {}), ...Object.keys(S.used)].filter(mineOnly))) { const there = list(d.used?.[k]), a = +d.era?.[k] || 0, b = S.era[k] || 0;
+    if (a > b) { S.era[k] = a; S.used[k] = there; } else if (a < b) more = true; else { S.used[k] = [...new Set([...(S.used[k] || []), ...there])]; if (S.used[k].length > there.length) more = true; } }
+  return more; };
+const connect = async () => { try { const c = window.claude; if (!c?.use) return; const [db, user] = await Promise.all([c.use('db'), c.use('user')]), id = await user?.id(); if (!db || !id) return;
+    cloud.ref = db.doc(`data/users/${id}/seen`);
+    cloud.ref.onSnapshot(snap => { const more = absorb(snap.data() || {}); if (!snap.metadata.fromCache) { cloud.ready = true; if (more) push(); }
+      save(); if (['home', 'setup'].includes(S.view) && !over.innerHTML && document.activeElement?.tagName !== 'INPUT') render(); }, () => { cloud.ready = false; });
+  } catch { /* بدون حساب: السجل يبقى في المتصفح */ } };
+const team = t => `فريق ${esc(S.names[t])}`;
+const nq = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+
+/* ===== الصوت والوقت ===== */
+let ac;
+const beep = (f = 600, d = .09, type = 'triangle', at = 0, vol = .16) => {
+  if (S.mute) return;
+  try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume().catch(() => {}); const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); } catch { /* المتصفح ما يدعم الصوت */ }
+};
+const good = () => [523, 659, 784].forEach((f, i) => beep(f, .16, 'triangle', i * .09));
+const bad = () => [260, 190].forEach((f, i) => beep(f, .22, 'sawtooth', i * .16));
+const T = { id: 0, left: 0, total: 1, end: null, was: false };
+const drawClock = () => document.querySelectorAll('.clock').forEach(c => { c.querySelector('b').textContent = T.left; c.querySelector('i').style.width = T.left / T.total * 100 + '%'; c.classList.toggle('low', T.left <= 5); c.querySelector('button')?.replaceChildren(T.id ? 'وقّف' : T.left ? 'كمّل' : 'من جديد'); });
+const stop = () => { clearInterval(T.id); T.id = 0; };
+const run = () => { stop(); T.id = setInterval(() => { T.left--; if (T.left <= 0) { T.left = 0; stop(); beep(180, .6, 'sawtooth'); drawClock(); T.end?.(); return; } if (T.left <= 5) beep(880, .06); drawClock(); }, 1000); drawClock(); };
+const clock = (sec, end = null, go = true) => { stop(); T.left = T.total = sec; T.end = end; if (go) run(); };
+const clockHTML = (btn = true) => `<div class="clock"><b>${T.left}</b><span><i style="width:${T.left / T.total * 100}%"></i></span>${btn ? '<button data-a="clock">وقّف</button>' : ''}</div>`;
+
+/* ===== أجزاء مشتركة ===== */
+const btn = (a, label, v = '', cls = '', dis = false) => `<button type="button" class="btn ${cls}" data-a="${a}" data-v="${v}"${dis ? ' disabled' : ''}>${label}</button>`;
+const shortTeam = t => tv() && S.names[t].length > 8 ? esc(S.names[t]) : team(t);
+const long = t => S.names[t].length > 8 ? 'long' : '';
+const duel = (score, turn, extra = () => '', sub = t => turn === t ? 'الدور عليكم' : 'انتظار') => `<section class="duel ${turn === null ? 'calm' : ''}">${[0, 1].map(t => `<div class="side t${t} ${turn === t ? 'on' : ''}">${t ? ART.finjan() : ART.dallah()}<div><h2 class="${long(t)}">${shortTeam(t)}</h2><p>${sub(t)}</p></div><strong class="${String(score[t]).length > 4 ? 'wide' : ''}">${score[t]}</strong>${extra(t)}</div>`).join('')}</section>`;
+const dialog = html => { over.innerHTML = `<div class="veil"><div class="box" role="dialog" aria-modal="true">${html}</div></div>`; Nav.after(S.view); };
+const shut = () => { if (!over.innerHTML) return; over.innerHTML = ''; Keys.close(); Nav.after(S.view); };
+const toast = m => { say.textContent = m; say.className = 'show'; clearTimeout(toast.t); toast.t = setTimeout(() => say.className = '', 2600); };
+const hush = () => { say.className = ''; };
+const go = v => { stop(); T.was = false; if (v === 'board' || v === 'hex') S.inMatch = !!S[v]?.m; over.innerHTML = ''; Keys.close(); if (v !== 'board') hush(); S.view = v; render(); scrollTo(0, 0); };
+const MODES = [
+  ['board', 'لوحة الفئات', 'ست فئات و36 سؤال. كل ما زادت النقاط زادت الصعوبة.', 'setup'],
+  ['hex', 'الحروف', 'الجواب يبدأ بالحرف. وصّلوا طريقكم من طرف لطرف.', 'hexnew'],
+  ['list', 'القائمة', 'عشر إجابات صح وفخّين. اكتب إجابتك واللعبة تحكم.', 'listnew'],
+  ['act', 'ولا كلمة', 'واحد يمثّل بدون كلام والباقي يخمّن في دقيقة.', 'actnew'],
+  ['race', 'مين أسرع؟', 'سؤال وأربع خيارات وزر لكل فريق. اللي يضغط أول يجاوب، وإذا غلط راحت الفرصة للثاني.', 'racenew'],
+];
+const MODE = Object.fromEntries(MODES.map(([id, name, , start]) => [id, { name, start }]));
+const chip = id => { const n = stock[id](); return !n ? 'خلصت، وتقدرون تعيدونها' : id === 'list' ? nq(n, 'قائمة جديدة', 'قائمتين جديدتين', 'قوائم جديدة', 'قائمة جديدة') : id === 'act' ? nq(n, 'كلمة جديدة', 'كلمتين جديدتين', 'كلمات جديدة', 'كلمة جديدة') : nq(n, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد'); };
+const wonBy = t => S.match.log.filter(x => x.w === t).length;
+const champ = () => { const m = S.match, p = [wonBy(0), wonBy(1)]; if (m.final !== null) return m.final; if (p[0] >= TO_WIN) return 0; if (p[1] >= TO_WIN) return 1; return m.log.length >= ORDER.length && p[0] !== p[1] ? +(p[1] > p[0]) : null; };
+const path = () => { const m = S.match, c = champ(); return `<ol class="path">${ORDER.map((id, i) => { const x = m.log[i], now = c === null && i === m.log.length; return `<li class="m-${id} ${x ? x.w === null ? 'tie' : 'w' + x.w : now ? 'now' : 'later'}">${PIC[id]()}<b>${MODE[id].name}</b><span>${x ? x.w === null ? 'تعادل' : `فاز ${team(x.w)}` : now ? 'الفقرة الحين' : c === null ? 'بعدين' : 'ما احتجناها'}</span></li>`; }).join('')}</ol>`; };
+
+const SAME = 'هذا اسم الفريق الثاني، اختاروا غيره';
+const HINT = 'التحدي خمس فقرات، وأول فريق يفوز بثلاث هو البطل.';
+/* ===== الشاشات ===== */
+const V = {
+  home: () => tv() ? `<section class="hero">${ART.lantern}${ART.lantern}
+      <div class="stage">${ART.dallah()}<div class="plate"><h1>${NAME}</h1><p>${TAGLINE}</p>
+        <div class="night">${[0, 1].map(t => `<button type="button" class="t${t}" data-a="name" data-v="${t}" data-h="اضغطوا OK عشان تغيرون اسم الفريق. الرقم هو الفقرات اللي فاز فيها الليلة."><span>الفريق ${t ? 'الثاني' : 'الأول'}</span><strong>${esc(S.names[t])}</strong><b>${S.wins[t]}</b></button>`).join('')}</div>
+        <div class="row">${S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'شوفوا البطل', 'match', 'sun') : btn('matchnew', 'ابدأوا التحدي', '', 'sun')}${S.board && !S.board.m ? btn('go', 'كمّلوا اللوحة', 'board', 'thin') : ''}${S.hex && !S.hex.m ? btn('go', 'كمّلوا الحروف', 'hex', 'thin') : ''}</div></div>${ART.finjan()}</div></section>
+    <div class="sadu"></div>
+    <section class="rail">${MODES.map(([id, n, d]) => `<button type="button" class="mode m-${id}" data-a="mode" data-v="${id}" data-h="${d}">${PIC[id]()}<b>${n}</b><em>${chip(id)}</em></button>`).join('')}</section>
+    <p id="hint">${HINT}</p>` : `<section class="hero">${ART.lantern}${ART.lantern}
+      <div class="stage">${ART.dallah()}<div class="plate"><h1>${NAME}</h1><p>${TAGLINE}</p>
+        <div class="night">${[0, 1].map(t => `<label class="t${t}"><span>الفريق ${t ? 'الثاني' : 'الأول'}</span><input id="name${t}" maxlength="14" value="${esc(S.names[t])}" autocomplete="off"><b>${S.wins[t]}</b></label>`).join('')}</div>
+        <small>الرقم = الفقرات اللي فاز فيها الفريق الليلة${S.wins[0] + S.wins[1] ? '. <button class="link" data-a="zero">صفّر السهرة</button>' : ''}</small>
+        <div class="row">${S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'شوفوا البطل', 'match', 'sun') : btn('matchnew', 'ابدأوا التحدي', '', 'sun')}${S.board && !S.board.m ? btn('go', 'كمّلوا اللوحة', 'board', 'thin') : ''}${S.hex && !S.hex.m ? btn('go', 'كمّلوا الحروف', 'hex', 'thin') : ''}</div><small>التحدي خمس فقرات، وأول فريق يفوز بثلاث هو البطل.</small></div>${ART.finjan()}</div></section>
+    <div class="sadu"></div>
+    <section class="modes"><h2>أو العبوا فقرة وحدة</h2><p>السؤال اللي ينلعب ما يرجع في أي فقرة. السجل محفوظ ${cloud.ready ? 'في حسابكم ويمشي معكم على أي جهاز' : save.off ? 'لين تسكرون الصفحة بس، لأن المتصفح ما يسمح بالحفظ' : 'على هذا الجهاز'}. <button class="link" data-a="again">أعيدوا كل الأسئلة من جديد</button></p>${MODES.map(([id, n, d]) => `<button class="mode m-${id}" data-a="mode" data-v="${id}">${PIC[id]()}<span><b>${n}</b>${d}<em>${chip(id)}</em></span></button>`).join('')}</section>
+    <section class="own"><div><h2>فئاتكم الخاصة</h2><p>اكتبوا ستة أسئلة عن العيال أو الربع أو الدوام، وتطلع لكم فئة جاهزة في اللوحة. تنحفظ على هذا الجهاز بس.</p>${btn('make', 'اصنع فئة', '', 'sun')}</div>
+      <ul>${S.custom.length ? S.custom.map(c => `<li>${icon('mine')}<b>${esc(c.name)}</b>${btn('make', 'تعديل', c.id, 'thin')}${btn('unmake', 'حذف', c.id, 'thin')}</li>`).join('') : `<li class="none">ما فيه فئات للحين. مثال: «مواقف أبوي» أو «سنة أولى جامعة».</li>`}</ul></section>
+    <div class="sadu"></div>`,
+
+  own: () => `<section class="page"><div class="head"><h1>فئاتكم الخاصة</h1><p>اصنعوا فئة بستة أسئلة عن العيال أو الربع، وتطلع لكم في اللوحة. تنحفظ على هذا الجهاز بس.</p></div>
+      <ul class="mine">${S.custom.map(c => `<li>${icon('mine')}<b>${esc(c.name)}</b>${btn('make', 'تعديل', c.id, 'thin')}${btn('unmake', 'حذف', c.id, 'thin')}</li>`).join('') || '<li class="none">ما فيه فئات للحين. مثال: «مواقف أبوي» أو «سنة أولى جامعة».</li>'}</ul>
+      <div class="row bar">${btn('make', 'اصنعوا فئة جديدة', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></section>`,
+
+  match: () => { const m = S.match, c = champ(), next = ORDER[m.log.length], going = next && S[next]?.m && ['board', 'hex'].includes(next);
+    const sub = t => nq(wonBy(t), 'فاز بفقرة', 'فاز بفقرتين', 'فقرات', 'فقرة').replace(/^0 .*/, 'ما فاز بفقرة للحين').replace(/^(\d)/, 'فاز بـ$1');
+    if (c !== null) return `<section class="play fin"><div class="card champ t${c}">${c ? ART.finjan('#fff4e2', '#f3cf9f') : ART.dallah('#dfe5ff', '#aebcff')}<h1>${team(c)} بطل التحدي!</h1><p class="ans">${wonBy(c)} : ${wonBy(1 - c)}</p>${m.final !== null ? '<p>حسموها بسؤال واحد بعد التعادل.</p>' : ''}</div>${path()}
+      <div class="row">${btn('matchnew', 'تحدي جديد', '', 'sun')}${btn('matchendok', 'الرئيسية', '', 'thin')}</div></section>`;
+    return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>${next ? `الفقرة ${m.log.length + 1} من ${ORDER.length}: ${MODE[next].name}` : 'تعادل! نحسمها بسؤال واحد'}</h1><p>${next ? 'أول فريق يفوز بثلاث فقرات هو البطل.' : 'أول فريق يجاوب صح ياخذ التحدي كله.'}</p></div>${path()}
+      <div class="acts"><div class="row">${btn('stage', next ? going ? 'كمّلوا الفقرة' : 'ابدأوا الفقرة' : 'سؤال الحسم', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}${btn('matchend', 'إلغاء التحدي', '', 'thin')}</div></div></section>`; },
+
+  setup: () => { const n = S.pick.length, ok = cats().filter(rounds).length;
+    return `<section class="page"><div class="head"><h1>اختاروا ست فئات</h1><p>${ok < 6 ? `${ok ? `باقي ${nq(ok, 'فئة وحدة', 'فئتين', 'فئات', 'فئة')} بس فيها أسئلة جديدة` : 'خلصت أسئلة كل الفئات'}. اضغطوا على فئة خلصانة إذا تبون تعيدونها.` : `كل فريق يختار ثلاث. اخترتوا ${n} من 6.`}</p></div>
+      <div class="cats">${cats().map(c => { const on = S.pick.includes(c.id), dry = !rounds(c); return `<button class="cat ${on ? 'on' : ''} ${dry ? 'dry' : ''}" data-a="cat" data-v="${c.id}" aria-pressed="${on}">${icon(I[c.id] ? c.id : 'mine')}<b>${esc(c.name)}</b><small>${dry ? 'خلصت. اضغط للإعادة' : nq(free(c.id, c.q.length).length, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد')}</small></button>`; }).join('')}</div>
+      <div class="row bar">${btn('rand', 'اختر لنا عشوائي', '', 'thin')}${btn('start', 'ابدأ اللوحة', '', 'sun', n !== 6)}</div></section>`; },
+
+  board: () => { const b = S.board;
+    return `<section class="play">${duel(b.score, b.turn, perks)}
+      <div class="grid">${b.cats.map((c, ci) => `<article><h3>${icon(I[c.id] ? c.id : 'mine')}${esc(c.name)}</h3>${c.qs.map((q, i) => `<button data-a="ask" data-v="${ci},${i}" class="${q.done === null ? '' : 'done d' + q.done}" ${q.done !== null ? 'disabled' : ''} aria-label="${esc(c.name)} ${q.v}">${q.v}</button>`).join('')}</article>`).join('')}</div>
+      <div class="acts"><div class="row">${btn('undo', tv() ? 'تراجع' : 'تراجع عن آخر سؤال', '', 'thin', !b.prev)}${btn('fix', 'تعديل النقاط', '', 'thin')}${btn('stopboard', 'إنهاء اللوحة', '', 'thin')}</div></div></section>`; },
+
+  ask: () => { const b = S.board, c = b.cur, q = b.cats[c.c].qs[c.i], who = c.steal ?? b.turn;
+    const note = [b.arm !== null && `دبل: نقاط ${team(b.arm)} مضاعفة`, c.x3 !== undefined && `العجلة: 3 أضعاف لـ${team(c.x3)}`, c.block && `منع: ${team(1 - b.turn)} ما يقدر يجاوب`, c.steal !== undefined && `خطف: السؤال صار لـ${team(c.steal)}. إذا غلط، النقاط للمنافس`].filter(Boolean);
+    return `<section class="play">${duel(b.score, who, perks)}
+      <div class="card"><div class="tag"><span>${esc(b.cats[c.c].name)}</span><b>${q.v} نقطة</b></div>
+        ${note.map(n => `<p class="note">${n}</p>`).join('')}
+        <div class="q">${flag(q.p)}<h1>${esc(q.q)}</h1></div>${c.show ? `<p class="ans">${esc(q.a)}</p>` : clockHTML()}</div>
+      <div class="acts ${c.show ? 'ask3' : ''}">${c.show ? `<h2 class="mid">${tv() && c.steal !== undefined ? `${team(c.steal)} جاوب صح؟` : 'مين جاوب صح؟'}</h2><div class="row">${c.steal !== undefined ? btn('give', tv() ? 'إي، صح' : `${team(c.steal)} جاوب صح`, c.steal, 'c' + c.steal) + btn('give', tv() ? 'غلط، للمنافس' : 'غلط، النقاط للمنافس', 'x', 'thin') : [0, 1].map(t => btn('give', shortTeam(t), t, `c${t} ${long(t)}`, c.block && t !== b.turn)).join('') + btn('give', 'ولا أحد', 'x', 'thin')}</div>`
+        : `<div class="row">${btn('show', 'أظهر الجواب', '', 'sun')}${btn('back', 'رجوع للوحة', '', 'thin')}</div>`}</div></section>`; },
+
+  hex: () => { const h = S.hex, w = 660, H = 556, r = 62;
+    const cells = h.letters.map((l, i) => { const row = i / 5 | 0, col = i % 5, x = 94 + col * 105 + (row % 2) * 52, y = 92 + row * 93, o = h.own[i];
+      return `<g data-a="letter" data-v="${i}" class="cell ${o === null ? '' : 'o' + o} ${(h.fixing === null ? o === null : o === 1 - h.fixing) ? '' : 'off'}" tabindex="0" role="button" aria-label="حرف ${l}"><polygon points="${hexPts(x, y, r - 4)}"/><text x="${x}" y="${y + 16}">${l}</text></g>`; }).join('');
+    return `<section class="play hexv">${duel(h.score, h.turn, t => `<div class="perks"><button data-a="unlock" data-v="${t}" class="${h.fixing === t ? 'armed' : ''}" ${h.used[t] || h.turn !== t ? 'disabled' : ''}>${icon('steal')}فكّها</button></div>`)}
+      <p class="mid">${h.fixing !== null ? 'اختاروا خلية من خلايا المنافس عشان ترجع فاضية' : `${team(0)} يوصّل من فوق لتحت، و${team(1)} من اليمين لليسار`}</p>
+      <svg class="hexes" viewBox="0 0 ${w} ${H}"><path d="M0 0H${w}L${w - 34} 34H34zM0 ${H}H${w}L${w - 34} ${H - 34}H34z" fill="var(--t0)"/><path d="M0 0L34 34V${H - 34}L0 ${H}zM${w} 0L${w - 34} 34V${H - 34}L${w} ${H}z" fill="var(--t1)"/>${cells}</svg>
+      ${tv() ? '' : `<div class="acts"><div class="row">${h.m ? '' : btn('hexnew', 'لوحة جديدة', '', 'thin')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></div>`}</section>`; },
+
+  hexask: () => { const h = S.hex, l = h.letters[h.cur], q = LETTERS[l][h.q[h.cur]];
+    return `<section class="play">${duel(h.score, h.turn)}<div class="card"><div class="big">${l}</div><h1>${esc(q[0])}</h1>${h.show ? `<p class="ans">${esc(q[1])}</p>` : clockHTML()}</div>
+      <div class="acts ${h.show ? 'ask3' : ''}">${h.show ? `<h2 class="mid">مين جاوب أول؟</h2><div class="row">${[0, 1].map(t => btn('hexgive', shortTeam(t), t, `c${t} ${long(t)}`)).join('')}${btn('hexgive', 'ولا أحد', 'x', 'thin')}</div>` : `<div class="row">${btn('hexshow', 'أظهر الجواب', '', 'sun')}${btn('hexback', 'رجوع', '', 'thin')}</div>`}</div></section>`; },
+
+  list: () => { const L = S.list, d = LISTS[L.order[L.n]], all = [...d.a, ...d.trap], over_ = L.shown;
+    return `<section class="play listv">${duel(L.score, over_ ? null : L.turn, t => `<div class="perks"><button data-a="shield" data-v="${t}" class="${L.armed === t ? 'armed' : ''}" ${L.used[t] || L.turn !== t || over_ ? 'disabled' : ''}>${icon('block')}حصانة</button></div>`)}
+      <div class="head"><p>القائمة ${L.n + 1} من ${L.order.length}</p><h1>${esc(d.q)}</h1>${tv() && !over_ ? clockHTML() : ''}</div>
+      ${over_ || tv() ? '' : `${clockHTML()}<form class="guess" data-f="guess"><input id="guess" autocomplete="off" placeholder="اكتب إجابة ${team(L.turn)}" aria-label="الإجابة"><button class="btn sun">تحقق</button>${btn('pass', 'غلط أو سكتوا', '', 'thin')}</form>`}
+      <ol class="slots">${all.map((a, i) => { const by = L.by[i], open = by !== undefined || over_, trap = i > 9; return `<li class="${open ? 'open' : ''} ${by !== undefined ? 'b' + by : ''} ${trap ? 'trap' : ''}"><i>${trap ? 'فخ' : i + 1}</i><b>${open ? esc(a) : ''}</b><em>${listVal(i)}</em></li>`; }).join('')}</ol>
+      <div class="acts"><div class="row">${over_ ? btn('listnext', L.n + 1 < L.order.length ? 'القائمة اللي بعدها' : 'النتيجة', '', 'sun') : `${tv() ? btn('answer', 'عندنا جواب', '', 'sun') + btn('pass', 'غلط أو سكتوا', '', 'thin') : ''}${btn('listshow', 'اكشف الباقي', '', 'thin')}`}${tv() ? '' : btn('go', 'الرئيسية', 'home', 'thin')}</div></div></section>`; },
+
+  act: () => { const A = S.act;
+    if (A.st === 'ready') return `<section class="play">${duel(A.score, A.turn)}<div class="card">${A.turn ? ART.finjan() : ART.dallah()}<h1>${team(A.turn)}، اختاروا الممثل</h1><p>${tv() ? 'الممثل يقابل الشاشة، وفريقه يعطون الشاشة ظهورهم.' : 'الممثل بس يشوف الشاشة.'} بدون كلام ولا أصوات. كل كلمة صح بـ100 نقطة.</p></div><div class="acts ask3"><p class="mid">الجولة ${A.r + 1} من 4</p><div class="row">${btn('actgo', 'ابدأ الدقيقة', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></div></section>`;
+    if (A.st === 'done') return `<section class="play">${duel(A.score, null)}<div class="card"><h1>${A.dry ? 'خلصت كلمات هالدور' : 'خلص الوقت'}</h1><p class="ans">${A.got ? nq(A.got, 'كلمة وحدة', 'كلمتين', 'كلمات', 'كلمة') + ' صح' : 'ولا كلمة صح'}</p></div><div class="acts"><div class="row">${btn('actnext', A.r < 3 ? 'الفريق الثاني' : 'النتيجة', '', 'sun')}</div></div></section>`;
+    return `<section class="play wordv"><div class="card word">${clockHTML()}<h1>${esc(ACTS[A.w])}</h1><p>صح: ${A.got}</p></div><div class="row two">${btn('actok', 'صح', '', 'ok')}${btn('actskip', 'تخطي', '', 'thin')}</div></section>`; },
+
+  race: () => { const r = S.race, q = r.q, a = q.o.indexOf(q.a), say_ = t => r.done ? r.win === t ? r.sudden ? 'صح!' : `<bdi>+${RACE_PTS[q.l]}</bdi>` : r.out.includes(t) ? 'غلط' : '' : r.by === t ? 'جاوبوا الحين!' : r.out.includes(t) ? 'راحت عليكم' : r.by === null ? 'اضغطوا!' : 'انتظار';
+    return `<section class="play race"><div class="raceTop"><span>${r.sudden ? 'سؤال الحسم' : `السؤال ${r.n + 1} من ${RACE.length}`}</span><span>${esc(q.c)}</span><b>${r.sudden ? 'للبطولة' : `${RACE_PTS[q.l]} نقطة`}</b></div>
+      <div class="card"><div class="q">${flag(q.p)}<h1>${esc(q.q)}</h1></div>${r.done ? `<div class="row">${btn('racego', r.sudden ? r.win === null ? 'سؤال ثاني' : 'أعلنوا البطل' : r.n + 1 < RACE.length ? 'السؤال التالي' : 'النتيجة', '', 'sun')}</div>` : clockHTML(false)}</div>
+      <div class="opts">${q.o.map((o, i) => `<button data-a="opt" data-v="${i}" ${r.done || r.by === null || r.wrong.includes(i) ? 'disabled' : ''} class="${r.done && i === a ? 'yes' : r.wrong.includes(i) ? 'no' : r.by === null && !r.done ? 'wait' : ''}">${esc(o)}</button>`).join('')}</div>
+      <div class="buzzers">${[0, 1].map(t => `<button class="buzz c${t} ${r.by === t && !r.done ? 'lit' : ''} ${r.out.includes(t) || (r.done && r.win !== t) ? 'out' : ''}" data-a="buzz" data-v="${t}" ${r.done || r.by !== null ? 'disabled' : ''}>${t ? ART.finjan('#ffd9a8', '#f3bb78') : ART.dallah('#8fa6ff', '#6d86ee')}<span><b class="${long(t)}">${shortTeam(t)}</b><em>${say_(t)}</em></span>${r.sudden ? '' : `<strong>${r.score[t]}</strong>`}<kbd>${t ? 'A' : 'L'}</kbd>${r.done || r.by !== null ? '' : `<svg class="pad" viewBox="0 0 60 60" aria-label="${t ? 'سهم اليسار' : 'سهم اليمين'} من الريموت"><circle cx="30" cy="30" r="28"/><circle cx="30" cy="30" r="10"/><path d="${t ? 'M16 22v16L5 30z' : 'M44 22v16l11-8z'}"/></svg>`}</button>`).join('')}</div></section>`; },
+
+  end: () => { const e = S.end, w = e.w;
+    return `<section class="play fin"><div class="card">${w === null ? `<div class="pair">${ART.dallah()}${ART.finjan()}</div>` : w ? ART.finjan() : ART.dallah()}<h1>${w === null ? 'تعادل!' : `مبروك ${team(w)}`}</h1><p class="ans">${e.hex ? 'وصّلوا الطريق كامل' : `${e.score[0]} : ${e.score[1]}`}</p><p>فقرة «${MODE[e.id].name}». نتيجة السهرة الحين: ${esc(S.names[0])} ${S.wins[0]}، ${esc(S.names[1])} ${S.wins[1]}.</p></div>
+      <div class="row">${e.m && S.match ? btn('go', champ() === null ? 'كمّلوا التحدي' : 'أعلنوا البطل', 'match', 'sun') : btn('go', 'الفقرة اللي بعدها', 'home', 'sun') + btn('mode', 'نفس الفقرة', e.id, 'thin')}</div></section>`; },
+
+  make: () => { const d = S.draft, L = ['', 'سهل، 200', 'متوسط، 400', 'صعب، 600'];
+    return `<section class="page"><div class="head"><h1>${d.id ? 'عدّل فئتك' : 'اصنع فئتك'}</h1><p>ستة أسئلة: اثنين لكل مستوى.</p></div>
+      ${tv() ? `<form class="maker" data-f="make"><button type="button" class="slot name" data-a="edit" data-v="n"><small>اسم الفئة</small><b>${esc(d.name) || '<i>اضغطوا OK واكتبوا الاسم</i>'}</b></button>
+      ${d.q.map((q, i) => `<div class="qa"><em>${L[q[0]]}</em>${['q', 'a'].map((x, k) => `<button type="button" class="slot" data-a="edit" data-v="${x}${i}"><small>${k ? 'الجواب' : 'السؤال'}</small><b>${esc(q[k + 1]) || '<i>فاضي</i>'}</b></button>`).join('')}</div>`).join('')}
+      <div class="row bar"><button class="btn sun">احفظ الفئة</button>${btn('quitmake', 'إلغاء', '', 'thin')}</div></form>` : `<form class="maker" data-f="make"><label>اسم الفئة<input id="mname" maxlength="20" value="${esc(d.name)}" placeholder="مثال: مواقف أبوي"></label>
+      ${d.q.map((q, i) => `<fieldset><legend>${L[q[0]]}</legend><label>السؤال<input id="mq${i}" maxlength="120" value="${esc(q[1])}"></label><label>الجواب<input id="ma${i}" maxlength="80" value="${esc(q[2])}"></label></fieldset>`).join('')}
+      <div class="row bar"><button class="btn sun">احفظ الفئة</button>${btn('quitmake', 'إلغاء', '', 'thin')}</div></form>`}</section>`; },
+};
+
+/* ===== وسائل المساعدة في اللوحة ===== */
+const PERKS = [['dbl', 'دبل'], ['block', 'منع'], ['steal', 'خطف'], ['wheel', 'العجلة']];
+const canPerk = (p, t) => { const b = S.board, c = b.cur; if (b.perk[t][p]) return false; const mine = b.turn === t;
+  if (p === 'dbl') return !c && mine && b.arm === null;
+  if (!c || c.show) return false;
+  if (p === 'block') return mine && c.steal === undefined;
+  if (p === 'steal') return !mine && !c.block && c.steal === undefined;
+  return mine && c.steal === undefined; };
+const perks = t => `<div class="perks">${PERKS.map(([p, n]) => `<button data-a="perk" data-v="${p},${t}" class="${S.board.perk[t][p] ? 'gone' : ''} ${p === 'dbl' && S.board.arm === t ? 'armed' : ''}" ${canPerk(p, t) ? '' : 'disabled'}>${icon(p)}${n}</button>`).join('')}</div>`;
+
+const REMOTE = `<svg viewBox="0 0 120 300" class="remote" aria-hidden="true"><rect x="8" y="4" width="104" height="292" rx="40" fill="#2a0a12"/><rect x="14" y="10" width="92" height="280" rx="34" fill="#4d0719"/><circle cx="60" cy="92" r="40" fill="#fff9f1"/><circle cx="60" cy="92" r="17" fill="#ffd34d"/><path d="M60 57l9 11H51zM60 127l9-11H51zM25 92l11-9v18zM95 92l-11-9v18z" fill="#7a0f2b"/><text x="60" y="98" text-anchor="middle" font-size="14" font-weight="700" fill="#2a0a12">OK</text><circle cx="38" cy="164" r="13" fill="#ff8a1f"/><path d="M43 170h-6a5 5 0 0 1 0-10h6M41 156l-5 4 5 4" fill="none" stroke="#2a0a12" stroke-width="2.6"/><circle cx="82" cy="164" r="13" fill="#fff9f1" opacity=".35"/><circle cx="38" cy="202" r="13" fill="#fff9f1" opacity=".25"/><circle cx="82" cy="202" r="13" fill="#fff9f1" opacity=".25"/></svg>`;
+const WHEEL = [['النقاط لكم', 'نقاط السؤال لكم بدون جواب!'], ['3 أضعاف', 'إذا جاوبتوا صح، النقاط 3 أضعاف.'], ['خصم منهم', 'انخصمت نقاط السؤال من المنافس. كملوا السؤال.'], ['خصم منكم', 'هاردلك! انخصمت نقاط السؤال منكم. كملوا السؤال.'], ['كلّم صديق', 'معكم 30 ثانية تتصلون على أحد.'], ['ابحث', 'معكم 30 ثانية تبحثون بالجوال.'], ['تبديل', 'تبدلت نقاط الفريقين!'], ['ولا شي', 'العجلة ما عطتكم شي. الشطارة عليكم.']];
+const spin = () => { stop(); const i = Math.random() * 8 | 0, C = ['#fff9f1', '#ffd34d'];
+  const pt = (a, r) => `${(150 + r * Math.sin(a)).toFixed(1)} ${(150 - r * Math.cos(a)).toFixed(1)}`;
+  const sl = WHEEL.map(([n], k) => { const a = (k - .5) * Math.PI / 4, b = (k + .5) * Math.PI / 4; return `<path d="M150 150L${pt(a, 142)}A142 142 0 0 1 ${pt(b, 142)}z" fill="${C[k % 2]}" stroke="#2a0a12" stroke-width="3"/><text transform="rotate(${k * 45} 150 150)" x="150" y="44" text-anchor="middle">${n}</text>`; }).join('');
+  dialog(`<div class="wheel"><svg viewBox="0 0 300 300"><g id="disc">${sl}</g><circle cx="150" cy="150" r="20" fill="#7a0f2b" stroke="#2a0a12" stroke-width="3"/><path d="M136 0h28l-14 26z" fill="#ff5a4d" stroke="#2a0a12" stroke-width="3"/></svg></div><p id="wres" class="mid">العجلة تلف...</p><div class="row">${btn('wheelok', 'تمام', i, 'sun', true)}</div>`);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, disc = document.getElementById('disc');
+  requestAnimationFrame(() => requestAnimationFrame(() => { disc.style.transition = calm ? 'none' : 'transform 3s cubic-bezier(.12,.7,.1,1)'; disc.style.transform = `rotate(${1800 - i * 45}deg)`; }));
+  setTimeout(() => { const r = document.getElementById('wres'); if (!r) return; r.textContent = WHEEL[i][1]; good(); const b = over.querySelector('[data-a=wheelok]'); b.disabled = false; Nav.after(S.view); }, calm ? 50 : 3150); };
+const wheelDo = i => { shut(); const b = S.board, c = b.cur, v = b.cats[c.c].qs[c.i].v, t = b.turn;
+  if (i === 0) return give(t);
+  if (i === 1) c.x3 = t;
+  if (i === 2) b.score[1 - t] -= v;
+  if (i === 3) b.score[t] -= v;
+  if (i === 6) b.score.reverse();
+  if (i === 4 || i === 5) clock(30); else run();
+  render(); };
+
+/* ===== منطق الفقرات ===== */
+const first = () => S.inMatch && S.match ? S.match.log.length % 2 : 0; // في التحدي يتبادلون البداية
+const inM = () => !!(S.inMatch && S.match);
+const newBoard = () => { S.board = null; const list = S.pick.map(id => { const c = cats().find(x => x.id === id);
+    return { id, name: c.name, qs: [1, 2, 3].flatMap(l => shuffle(ofLevel(c, l)).slice(0, 2).map(i => ({ v: VALUES[l], q: c.q[i][1], a: c.q[i][2], p: c.q[i][6], i, done: null }))) }; });
+  S.board = { cats: list, turn: first(), score: [0, 0], perk: [{}, {}], arm: null, cur: null, prev: null, m: inM() }; };
+const give = w => { const b = S.board, c = b.cur, q = b.cats[c.c].qs[c.i]; let v = q.v;
+  b.prev = b.snap; delete b.snap;
+  const lost = w === null && c.steal !== undefined; if (lost) w = 1 - c.steal;
+  if (w !== null) { if (!lost && b.arm === w) v *= 2; if (!lost && c.x3 === w) v *= 3; b.score[w] += v; toast(`+${v} لـفريق ${S.names[w]}`); good(); } else bad();
+  q.done = w === null ? 'x' : w; b.arm = null; b.cur = null; b.turn = 1 - b.turn;
+  if (b.cats.every(x => x.qs.every(y => y.done !== null))) return finish('board');
+  go('board'); };
+const finish = (id, w, hex = false) => { const o = S[id], [a, b] = o.score; if (w === undefined) w = a === b ? null : +(b > a); if (w !== null) S.wins[w]++; const m = !!(o.m && S.match && ORDER[S.match.log.length] === id); if (m) S.match.log.push({ id, w });
+  delete S[id]; S.end = { id, score: [a, b], w, hex, m }; good(); go('end'); };
+const dry = id => dialog(`<h2>خلصتوا أسئلة «${MODE[id].name}»</h2><p>ما بقى فيها أسئلة جديدة تكفي جولة. إذا عدتوها بترجع لكم أسئلة شفتوها قبل${id === 'race' ? '، وتنعاد معها أسئلة لوحة الفئات' : ''}.</p><div class="row">${btn('refill', 'أعيدوها من الأول', id, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`);
+
+/* لوحة ما كملت ومو من التحدي، وفيها لعب ينخسر */
+const half = id => !!S[id] && !S[id].m && (id === 'board' ? S.board.cats.some(c => c.qs.some(q => q.done !== null)) : id === 'hex' && S.hex.own.some(o => o !== null));
+
+const near = i => { const r = i / 5 | 0, c = i % 5, o = r % 2; return [[r, c - 1], [r, c + 1], [r - 1, c - 1 + o], [r - 1, c + o], [r + 1, c - 1 + o], [r + 1, c + o]].filter(([y, x]) => y >= 0 && y < 5 && x >= 0 && x < 5).map(([y, x]) => y * 5 + x); };
+const linked = (own, t) => { const st = [0, 1, 2, 3, 4].map(k => t ? k * 5 : k).filter(i => own[i] === t), seen = new Set(st); while (st.length) { const i = st.pop(); if (t ? i % 5 === 4 : i >= 20) return true; for (const j of near(i)) if (own[j] === t && !seen.has(j)) { seen.add(j); st.push(j); } } return false; };
+
+const norm = s => s.replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15).replace(/ک/g, 'ك').replace(/ی/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').trim().split(/\s+/).map(w => w.length > 4 ? w.replace(/^ال/, '') : w).join('');
+const dist = (a, b) => { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(p[j] + 1, n[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = n; } return p[b.length]; };
+/* بالريموت تكفي أول ثلاث حروف. ترجع رقم الإجابة، أو -1 غلط، أو -2 الحروف قليلة، أو -3 تنطبق على أكثر من إجابة */
+const bare = s => norm(s).replace(/^ال/, '');
+const matchShort = (txt, d) => { const g = bare(txt), all = [...d.a, ...d.trap].map(bare), i = all.indexOf(g); if (i >= 0) return i; const m = match(txt, d); if (m >= 0) return m; if (/^\d+$/.test(g)) return -1; if (g.length < 3) return -2;
+  const hit = new Set(all.flatMap((x, k) => x.startsWith(g) ? [k] : [])); for (const k in d.alt || {}) if (bare(k).startsWith(g)) hit.add(all.indexOf(bare(d.alt[k]))); return hit.size === 1 ? [...hit][0] : hit.size ? -3 : -1; };
+const match = (txt, d) => { let g = norm(txt); if (!g) return -1; for (const k in d.alt || {}) if (norm(k) === g) g = norm(d.alt[k]); const all = [...d.a, ...d.trap].map(norm); const e = all.indexOf(g); if (e >= 0) return e; if (g.length < 5) return -1; const c = all.map((x, i) => [dist(x, g), i]).filter(x => x[0] <= 1); return c.length === 1 ? c[0][1] : -1; };
+const listVal = i => i > 9 ? -200 : i < 4 ? 100 : i < 7 ? 200 : 300;
+/* إذا خلص الوقت مرتين ورا بعض وما أحد جاوب نوقف وننتظركم */
+const listClock = () => clock(SECS.list, () => { const L = S.list; L.quiet = (L.quiet || 0) + 1; toast('خلص الوقت، الدور للثاني'); listPass(); if (L.quiet > 1) { L.quiet = 0; A.menu(); } });
+const listPass = () => { const L = S.list; L.turn = 1 - L.turn; L.armed = null; listClock(); render(); };
+const makeDraft = c => ({ id: c?.id || '', name: c?.name || '', q: c ? c.q.map(q => [...q]) : [1, 1, 2, 2, 3, 3].map(l => [l, '', '']) });
+
+const unsaved = () => S.view === 'make' && !!S.draft && JSON.stringify(S.draft) !== JSON.stringify(makeDraft(S.custom.find(c => c.id === S.draft.id)));
+
+/* مين أسرع؟ */
+const raceDraw = () => { const r = S.race; let from = [], l = r.sudden ? 3 : RACE[r.n];
+  for (const x of [l, 3, 2, 1]) { from = BANK.map(c => [c, forRace(c, x)]).filter(y => y[1].length); if (from.length) { l = x; break; } }
+  if (!from.length) return false; const fresh_ = from.filter(([c]) => !r.cats.includes(c.id)), [c, ids] = rnd(fresh_.length ? fresh_ : from), i = rnd(ids), q = c.q[i]; mark(c.id, i); r.cats.push(c.id);
+  Object.assign(r, { q: { c: c.name, l, q: q[1], a: q[2], p: q[6], o: shuffle(q.slice(2, 6)) }, by: null, out: [], wrong: [], done: false, win: null }); return true; };
+const raceClock = (go = true) => S.race.by === null ? clock(SECS.race, () => { S.race.done = true; bad(); render(); }, go) : clock(SECS.buzz, () => raceMiss(), go);
+const raceMiss = i => { const r = S.race; if (i !== undefined) r.wrong.push(i); r.out.push(r.by); bad(); if (r.out.length > 1) { stop(); r.done = true; return render(); } r.by = 1 - r.by; toast(`${i === undefined ? 'خلص الوقت' : 'غلط'}. الفرصة لفريق ${S.names[r.by]}`); raceClock(); render(); };
+const raceStart = sudden => { const n = l => BANK.reduce((s, c) => s + forRace(c, l).length, 0); if (sudden ? !(n(1) + n(2) + n(3)) : [1, 2, 3].some(l => n(l) < RACE.filter(x => x === l).length)) return dry('race');
+  S.race = { n: 0, score: [0, 0], cats: [], sudden, m: inM() }; raceDraw(); go('race'); raceClock(); };
+
+/* ولا كلمة */
+const actWord = () => { const x = S.act, f = free('acts', ACTS.length); if (x.n >= x.cap || !f.length) { stop(); x.st = 'done'; x.dry = true; return; } x.w = rnd(f); x.n++; mark('acts', x.w); };
+
+/* ===== الأوامر ===== */
+const A = {
+  go: v => go(v),
+  home: () => { if (unsaved()) return A.quitmake(); const busy = ['ask', 'hexask', 'list', 'act', 'race'].includes(S.view); if (!busy) return go('home'); T.was = !!T.id; stop(); drawClock(); dialog(`<h2>ترجعون للرئيسية؟</h2><p>${S.view === 'ask' ? 'السؤال يرجع للوحة، واللوحة تنحفظ.' : S.view === 'hexask' ? 'لوحة الحروف تنحفظ.' : 'هالجولة ما تنحسب.'}</p><div class="row">${btn('leave', 'الرئيسية', '', 'sun')}${btn('shut', 'كمّل اللعب', '', 'thin')}</div>`); },
+  leave: () => { if (unsaved()) return A.quitmake(); if (S.view === 'ask') { A.back(); } go('home'); },
+  /* زر القائمة، وزر الرجوع وسط اللعب */
+  menu: () => { if (!over.querySelector('.pause')) { T.was = !!T.id; stop(); drawClock(); } const busy = ['ask', 'hexask', 'list', 'act', 'race'].includes(S.view);
+    dialog(`<div class="pause"><h2>${busy ? 'وقفنا اللعب' : 'القائمة'}</h2>${btn('shut', S.view === 'home' ? 'إغلاق' : 'كمّلوا', '', 'sun')}${tv() && S.view === 'hex' && !S.hex.m ? btn('hexnew', 'لوحة حروف جديدة', '', 'thin') : ''}${btn('mute', S.mute ? 'شغّلوا الصوت' : 'اكتموا الصوت', '', 'thin')}${btn('help', 'كيف نتنقل بالريموت؟', '', 'thin')}${APP || !document.fullscreenEnabled ? '' : btn('full', 'ملء الشاشة', '', 'thin')}${S.view === 'home' ? '' : btn('leave', 'الرئيسية', '', 'thin')}${busy && !['ask', 'hexask'].includes(S.view) ? '<p>إذا رحتوا للرئيسية هالجولة ما تنحسب.</p>' : ''}${S.view === 'home' ? `<p class="ver">النسخة ${window.GAME_VERSION}</p>` : ''}</div>`); },
+  help: () => dialog(`<div class="help">${REMOTE}<dl><dt>الأسهم</dt><dd>تنقل الإطار الأصفر من خانة لخانة</dd><dt>OK</dt><dd>يختار الخانة اللي عليها الإطار</dd><dt>رجوع</dt><dd>يرجع خطوة، ووسط اللعب يوقف ويفتح القائمة</dd><dt>في «مين أسرع؟»</dt><dd>السهم اليمين زر ${team(0)}، واليسار زر ${team(1)}. حطوا الريموت بينكم.</dd></dl>${btn('shut', 'فهمنا', '', 'sun')}</div>`),
+  name: v => { const t = +v; Keys.open({ dialog, title: `اسم الفريق ${t ? 'الثاني' : 'الأول'}`, value: S.names[t], max: 14, presets: ['الدلّة', 'الفنجان', 'الفطاحل', 'الصقور', 'العيال', 'الكبار', 'الشباب', 'البنات'].filter(n => n !== S.names[1 - t]), done: x => { const n = x || ['الدلّة', 'الفنجان'][t]; if (n === S.names[1 - t]) { toast(SAME); return false; } S.names[t] = n; shut(); render(); } }); },
+  edit: v => { const d = S.draft, i = +v[1], k = v[0] === 'q' ? 1 : 2, n = v === 'n'; Keys.open({ dialog, title: n ? 'اسم الفئة' : `${k === 1 ? 'السؤال' : 'جواب السؤال'} ${i + 1}`, value: n ? d.name : d.q[i][k], max: n ? 20 : k === 1 ? 120 : 80, done: x => { if (n) d.name = x; else d.q[i][k] = x; shut(); render(); } }); },
+  answer: () => { hush(); const L = S.list, d = LISTS[L.order[L.n]]; T.was = !!T.id; stop(); drawClock(); Keys.open({ dialog, title: `جواب ${team(L.turn)}`, max: 24, ok: 'تحقق', hint: /أرقام/.test(d.q) ? 'الوقت واقف وأنتم تكتبون. اكتبوا الرقم كامل.' : 'الوقت واقف وأنتم تكتبون. تكفي أول ثلاث حروف بدون «ال».',
+    done: x => { if (!x) return false; const i = matchShort(x, d); if (i === -2) { toast('اكتبوا ثلاث حروف على الأقل'); return false; } if (i === -3) { toast('كمّلوا الكتابة، أكثر من إجابة تبدأ كذا'); return false; } if (L.by[i] !== undefined) { toast('انقالت قبل، جيبوا غيرها'); return false; } T.was = false; over.innerHTML = ''; guess(x, i); } }); },
+  k: v => { Keys.press(v); beep(v === 'bs' ? 420 : 760, .04, 'triangle', 0, .07); },
+  kset: v => Keys.set(v),
+  own: () => go('own'),
+  shut: () => { shut(); if (T.was) { T.was = false; run(); } },
+  mode: id => half(id) ? dialog(`<h2>عندكم «${MODE[id].name}» ما كملت</h2><p>إذا بدأتوا وحدة جديدة تنمسح القديمة ونقاطها.</p><div class="row">${btn('go', 'كمّلوا القديمة', id, 'sun first')}${btn('modenew', 'ابدأوا جديدة', id, 'thin')}</div><div class="row">${btn('shut', 'رجوع', '', 'thin')}</div>`) : A.modenew(id),
+  modenew: id => { S.inMatch = false; A[MODE[id].start](); },
+  matchnew: () => { S.match = { log: [], final: null }; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('match'); },
+  stage: () => { S.inMatch = true; const id = ORDER[S.match.log.length]; if (!id) return raceStart(true); if (['board', 'hex'].includes(id) && S[id]?.m) return go(id);
+    if (half(id)) return dialog(`<h2>عندكم «${MODE[id].name}» ما كملت برا التحدي</h2><p>إذا بدأتوا فقرة التحدي تنمسح القديمة ونقاطها.</p><div class="row">${btn('stagego', 'ابدأوا الفقرة', id, 'sun')}${btn('shut', 'رجوع', '', 'thin')}</div>`); A.stagego(id); },
+  stagego: id => { S.inMatch = true; A[MODE[id].start](); },
+  matchend: () => dialog(`<h2>تلغون التحدي؟</h2><p>نتيجة التحدي تضيع، ونتيجة السهرة تبقى.</p><div class="row">${btn('matchendok', 'ألغوا التحدي', '', 'sun')}${btn('shut', 'كمّلوا', '', 'thin')}</div>`),
+  matchendok: () => { delete S.match; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('home'); },
+  again: () => dialog(`<h2>تعيدون كل الأسئلة من جديد؟</h2><p>بينمسح سجل الأسئلة اللي لعبتوها، وبترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'امسحوا السجل', 'all', 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`),
+  refill: v => { refill(KEYS[v] ? KEYS[v]() : [v]); shut(); if (MODE[v]) return v === 'race' && S.inMatch && S.match && !ORDER[S.match.log.length] ? raceStart(true) : A[MODE[v].start](); toast(v === 'all' ? 'رجعت كل الأسئلة جديدة' : 'رجعت أسئلة الفئة جديدة'); render(); },
+  zero: () => { S.wins = [0, 0]; render(); },
+  mute: () => { S.mute = !S.mute; render(); if (over.querySelector('.pause')) A.menu(); },
+  full: () => { const d = document; (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.() ?? Promise.reject())?.catch?.(() => toast('ملء الشاشة مو متاح هنا')); },
+  clock: () => { if (T.id) stop(); else { if (!T.left) T.left = T.total; run(); } drawClock(); },
+
+  setup: () => { S.pick = S.pick.filter(id => cats().some(c => c.id === id && rounds(c))); go('setup'); },
+  cat: v => { const c = cats().find(x => x.id === v), i = S.pick.indexOf(v); if (i < 0 && !rounds(c)) return dialog(`<h2>خلصتوا أسئلة «${esc(c.name)}»</h2><p>إذا عدتوها بترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'أعيدوها من الأول', v, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`); if (i >= 0) S.pick.splice(i, 1); else if (S.pick.length < 6) S.pick.push(v); else return toast('اخترتوا ست فئات. شيلوا وحدة أول'); beep(500 + S.pick.length * 60); render(); if (S.pick.length === 6 && root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]')); },
+  rand: () => { S.pick = shuffle(cats().filter(rounds).map(c => c.id)).slice(0, 6); beep(700); render(); if (root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]:not(:disabled)') || Nav.now()); },
+  start: () => { if (S.pick.length !== 6) return; newBoard(); go('board'); },
+  ask: v => { const [c, i] = v.split(',').map(Number), b = S.board; delete b.snap; const p = b.prev; b.prev = null; const snap = JSON.stringify(b); b.prev = p; b.snap = snap; b.cur = { c, i, show: false }; mark(b.cats[c].id, b.cats[c].qs[i].i); clock(SECS.board); S.view = 'ask'; beep(440); render(); scrollTo(0, 0); },
+  back: () => { const b = S.board, p = b.prev; S.board = { ...JSON.parse(b.snap), prev: p }; go('board'); },
+  show: () => { S.board.cur.show = true; stop(); render(); },
+  give: v => give(v === 'x' ? null : +v),
+  undo: () => { const p = S.board.prev; if (!p) return; S.board = { ...JSON.parse(p), prev: null }; toast('رجعنا سؤال'); render(); },
+  perk: v => { const [p, t] = [v.split(',')[0], +v.split(',')[1]], b = S.board; if (!canPerk(p, t)) return; b.perk[t][p] = 1; beep(900, .2);
+    if (p === 'dbl') b.arm = t; if (p === 'block') b.cur.block = true; if (p === 'steal') { b.cur.steal = t; clock(SECS.board); } render(); if (p === 'wheel') spin(); },
+  wheelok: v => wheelDo(+v),
+  fix: () => dialog(`<h2>تعديل النقاط</h2>${[0, 1].map(t => `<div class="fix"><b>${team(t)}</b>${btn('add', '−100', t + ',-100', 'thin')}<strong>${S.board.score[t]}</strong>${btn('add', '+100', t + ',100', 'thin')}</div>`).join('')}<div class="row">${btn('shut', 'تم', '', 'sun')}</div>`),
+  add: v => { const [t, n] = v.split(',').map(Number); S.board.score[t] += n; render(); A.fix(); },
+  stopboard: () => dialog(`<h2>تنهون اللوحة الحين؟</h2><p>الفائز هو صاحب النقاط الأعلى حاليًا.</p><div class="row">${btn('endboard', 'أنهِ اللوحة', '', 'sun')}${btn('shut', 'كمّل اللعب', '', 'thin')}</div>`),
+  endboard: () => finish('board'),
+
+  hexnew: () => { shut(); const left = l => free(lk(l), LETTERS[l].length).length, ls = shuffle(freeLetters()).sort((a, b) => left(b) - left(a)).slice(0, 25); if (ls.length < 25) return dry('hex');
+    S.hex = { letters: shuffle(ls), own: Array(25).fill(null), turn: first(), score: [0, 0], used: [0, 0], fixing: null, q: {}, cur: null, show: false, m: inM() }; go('hex'); },
+  letter: v => { const h = S.hex, i = +v; if (h.fixing !== null) { if (h.own[i] !== 1 - h.fixing) return toast('اختاروا خلية ملك المنافس'); h.score[h.own[i]]--; h.own[i] = null; h.used[h.fixing] = 1; h.fixing = null; beep(300, .2); return render(); }
+    if (h.own[i] !== null) return;
+    if (h.q[i] === undefined) { const all = freeLetters(), old = h.letters[i]; if (!all.length) { toast('خلصت أسئلة الحروف كلها'); return finish('hex'); }
+      if (!all.includes(old)) { const other = all.filter(l => !h.letters.includes(l)); h.letters[i] = rnd(other.length ? other : all); toast(`خلصت أسئلة حرف ${old}، بدلناه بحرف ${h.letters[i]}`); }
+      const l = h.letters[i]; h.q[i] = rnd(free(lk(l), LETTERS[l].length)); mark(lk(l), h.q[i]); }
+    h.cur = i; h.show = false; clock(SECS.hex); S.view = 'hexask'; render(); scrollTo(0, 0); },
+  unlock: v => { const h = S.hex, t = +v; if (h.fixing === t) h.fixing = null; else { if (!h.own.includes(1 - t)) return toast('المنافس ما عنده خلايا للحين'); h.fixing = t; } render(); if (h.fixing !== null && root.classList.contains('keys')) Nav.focus(app.querySelector('.cell:not(.off)')); },
+  hexshow: () => { S.hex.show = true; stop(); render(); },
+  hexback: () => go('hex'),
+  hexgive: v => { const h = S.hex; delete h.q[h.cur]; h.show = false; if (v !== 'x') { const t = +v; h.own[h.cur] = t; h.score[t]++; good(); if (linked(h.own, t)) return finish('hex', t, true); } else bad(); h.turn = 1 - h.turn;
+    if (!h.own.includes(null)) return finish('hex'); go('hex'); },
+
+  listnew: () => { const f = shuffle(free('lists', LISTS.length)).slice(0, 3); if (!f.length) return dry('list'); mark('lists', f[0]); S.list = { order: f, n: 0, by: {}, turn: first(), first: first(), m: inM(), score: [0, 0], used: [0, 0], armed: null, shown: false }; go('list'); listClock(); },
+  shield: v => { const L = S.list; L.armed = L.armed === +v ? null : +v; render(); },
+  pass: () => { S.list.quiet = 0; bad(); listPass(); },
+  listshow: () => { S.list.shown = true; stop(); render(); },
+  listnext: () => { const L = S.list; if (L.n + 1 >= L.order.length) return finish('list'); L.n++; mark('lists', L.order[L.n]); L.by = {}; L.shown = false; L.turn = (L.n + (L.first || 0)) % 2; L.armed = null; render(); listClock(); scrollTo(0, 0); },
+
+  actnew: () => { if (free('acts', ACTS.length).length < 40) return dry('act'); const t = first(); S.act = { turn: t, r: 0, score: [0, 0], st: 'ready', got: 0, m: inM() }; go('act'); },
+  actgo: () => { const x = S.act; Object.assign(x, { st: 'play', got: 0, n: 0, dry: false, cap: Math.floor(free('acts', ACTS.length).length / (4 - x.r)) }); clock(SECS.act, () => { x.st = 'done'; render(); }); actWord(); render(); },
+  actok: () => { const x = S.act; x.got++; x.score[x.turn] += 100; good(); actWord(); render(); },
+  actskip: () => { beep(300); actWord(); render(); },
+  actnext: () => { const x = S.act; if (x.r >= 3) return finish('act'); x.r++; x.turn = 1 - x.turn; x.st = 'ready'; render(); },
+
+  racenew: () => raceStart(false),
+  buzz: v => { const r = S.race; if (S.view !== 'race' || !r || r.done || r.by !== null || over.innerHTML) return; r.by = +v; beep(r.by ? 620 : 880, .25, 'square'); raceClock(); render(); },
+  opt: v => { const r = S.race, q = r.q; if (r.done || r.by === null) return; if (q.o[+v] !== q.a) return raceMiss(+v); stop(); r.done = true; r.win = r.by; r.score[r.by] += RACE_PTS[q.l]; hush(); good(); render(); },
+  racego: () => { const r = S.race; if (r.sudden && r.win !== null) { S.match.final = r.win; S.wins[r.win]++; delete S.race; good(); return go('match'); }
+    if (!r.sudden && ++r.n >= RACE.length) return finish('race'); hush(); if (!raceDraw()) return r.sudden ? (go('match'), dry('race')) : finish('race'); raceClock(); render(); scrollTo(0, 0); },
+
+  make: v => { S.draft = makeDraft(S.custom.find(c => c.id === v)); go('make'); },
+  quitmake: () => unsaved() ? dialog(`<h2>تطلعون بدون حفظ؟</h2><p>اللي كتبتوه بيضيع.</p><div class="row">${btn('shut', 'كمّلوا الكتابة', '', 'sun')}${btn('dropdraft', 'اطلعوا بدون حفظ', '', 'thin')}</div>`) : A.dropdraft(),
+  dropdraft: () => { delete S.draft; go(tv() ? 'own' : 'home'); },
+  unmake: v => { const c = S.custom.find(x => x.id === v); dialog(`<h2>تحذف «${esc(c.name)}»؟</h2><p>ما تقدر ترجعها بعد الحذف.</p><div class="row">${btn('unmakeok', 'احذف الفئة', v, 'sun')}${btn('shut', 'خلها', '', 'thin')}</div>`); },
+  unmakeok: v => { S.custom = S.custom.filter(c => c.id !== v); S.pick = S.pick.filter(id => id !== v); delete S.used[v]; shut(); render(); },
+};
+const guess = (txt, i, again) => { const L = S.list; L.quiet = 0;
+    if (i < 0) { bad(); toast(`«${txt.trim()}» مو في القائمة`); return listPass(); }
+    if (L.by[i] !== undefined) { again(); return toast('انقالت قبل، جيبوا غيرها'); }
+    let v = listVal(i); if (L.armed !== null) { L.used[L.armed] = 1; if (v < 0) v = 0; } L.by[i] = L.turn; L.score[L.turn] += v;
+    if (listVal(i) < 0) { bad(); toast(v ? 'فخ! انخصم 200' : 'فخ! بس الحصانة حمتكم'); } else { good(); toast(`صح! +${v}`); }
+    if ([...Array(10).keys()].every(k => L.by[k] !== undefined)) { stop(); L.shown = true; return render(); } listPass(); };
+const F = {
+  guess: () => { const el = document.getElementById('guess'); if (el.value.trim()) guess(el.value, match(el.value, LISTS[S.list.order[S.list.n]]), () => { el.value = ''; }); },
+  make: () => { const d = S.draft; if (!d.name.trim()) return toast('اكتب اسم الفئة'); const n = d.q.filter(q => !q[1].trim() || !q[2].trim()).length; if (n) return toast(`باقي ${nq(n, 'سؤال واحد', 'سؤالين', 'أسئلة', 'سؤال')} ما اكتمل`);
+    const c = { id: d.id || 'my' + Date.now(), name: d.name.trim(), q: d.q.map(q => [q[0], q[1].trim(), q[2].trim()]) }, i = S.custom.findIndex(x => x.id === c.id); if (i >= 0) S.custom[i] = c; else S.custom.push(c); delete S.used[c.id]; delete S.draft; toast('انحفظت الفئة'); go(tv() ? 'own' : 'home'); },
+};
+
+/* ===== الرسم والأحداث ===== */
+/* لو صار خلل في رسم جولة محفوظة ما نعلّق على شاشة فاضية: نمسح الجولة ونرجع للرئيسية، والسجل والأسماء تبقى */
+function render() { try { draw(); } catch (e) { rescue(e); } }
+function rescue(e) { console.error(e); stop(); for (const k of ['board', 'hex', 'list', 'act', 'race', 'match', 'end', 'draft']) delete S[k];
+  S.view = 'home'; over.innerHTML = ''; Keys.close(); try { draw(); } catch { S = { ...fresh(), names: S.names, used: S.used, era: S.era }; draw(); } toast('صار خلل في الجولة ورجعناكم للرئيسية'); }
+function draw() {
+  root.classList.toggle('tv', WIDE.matches || (APP && innerWidth > innerHeight)); root.classList.toggle('app', APP);
+  const need = { ask: 'board', hexask: 'hex', make: 'draft', home: 'names', setup: 'names', own: 'names' }[S.view] || S.view;
+  if (!V[S.view] || !S[need]) S.view = 'home';
+  top_.innerHTML = tv() ? `<button class="logo skip" tabindex="-1" data-a="home">${NAME}</button><span></span>${S.view === 'home' ? [['own', 'فئاتكم', 'mine'], ['again', 'أعيدوا الأسئلة', 'wheel'], ['zero', 'صفّروا السهرة', 'block'], ['mute', S.mute ? 'الصوت مكتوم' : 'الصوت شغال', S.mute ? 'mute' : 'sound'], ['menu', 'القائمة', 'list_']].filter(([a]) => a !== 'zero' || S.wins[0] + S.wins[1]).map(([a, l, i]) => `<button data-a="${a}" data-h="${{ own: 'اصنعوا فئات بأسئلتكم الخاصة.', again: `السؤال اللي ينلعب ما يرجع. السجل محفوظ ${cloud.ready ? 'في حسابكم' : save.off ? 'لين تسكرون الصفحة بس' : 'على هذا الجهاز'}.`, zero: 'ترجع نتيجة السهرة صفر لصفر.' }[a] || ''}">${icon(i)}${l}</button>`).join('') : `<button data-a="menu">${icon('list_')}القائمة</button>`}` : `<button class="logo" data-a="home">${NAME}</button><span></span><button data-a="mute" aria-label="${S.mute ? 'شغّل الصوت' : 'اكتم الصوت'}">${icon(S.mute ? 'mute' : 'sound')}</button><button data-a="full" aria-label="ملء الشاشة">${icon('full')}</button>`;
+  document.body.dataset.view = S.view; app.innerHTML = V[S.view](); drawClock(); save();
+  if (!tv() && S.view === 'list' && matchMedia('(hover: hover)').matches) document.getElementById('guess')?.focus({ preventScroll: true }); else if (tv() || root.classList.contains('keys')) S.view === 'race' && S.race && !S.race.done && S.race.by === null ? Nav.clear() : Nav.after(S.view);
+}
+const act = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; A[b.dataset.a]?.(b.dataset.v); };
+document.addEventListener('click', act);
+/* الزر يشتغل من أول لمسة، عشان الأسرع ياخذها */
+document.addEventListener('pointerdown', e => { const b = e.target.closest?.('[data-a=buzz]'); if (b && !b.disabled) { e.preventDefault(); A.buzz(b.dataset.v); } });
+/* زر الرجوع في الريموت. ترجع false إذا المفروض نطلع من التطبيق */
+const back = () => { if (over.innerHTML) { if (over.querySelector('.wheel')) return true; if (Keys.on || over.querySelector('[data-a=shut]')) A.shut(); return true; }
+  const v = S.view; if (v === 'home') return false;
+  if (v === 'ask' && !S.board.cur.show) A.back(); else if (v === 'hexask' && !S.hex.show) A.hexback(); else if (['ask', 'hexask', 'list', 'act', 'race'].includes(v)) A.menu(); else if (v === 'make') A.quitmake(); else if (v === 'end' && S.end.m && S.match) go('match'); else go('home'); return true; };
+window.tvBack = back;
+/* تطبيق التلفزيون يرسل ضغطات الريموت من هنا، ويوقف اللعب إذا طلعتوا للشاشة الرئيسية */
+window.tvKey = (key, repeat) => (over.contains(document.activeElement) || app.contains(document.activeElement) ? document.activeElement : document.body).dispatchEvent(new KeyboardEvent('keydown', { key, repeat: !!repeat, bubbles: true, cancelable: true }));
+/* التطبيق يسأل قبل ما يشغل نسخة جديدة نزلت: بس من الشاشة الرئيسية، ما نقطع لعب أحد */
+window.tvIdle = () => S.view === 'home' && !over.innerHTML;
+window.tvPause = () => { if (['ask', 'hexask', 'list', 'act', 'race'].includes(S.view) && !over.innerHTML) A.menu(); };
+/* وفي المتصفح: إذا رحتوا لصفحة ثانية والوقت يمشي نوقفه */
+document.addEventListener('visibilitychange', () => { if (document.hidden && T.id) window.tvPause(); });
+let lock = 0;
+document.addEventListener('keydown', e => { const typing = e.target.matches?.('input'), d = Nav.dirOf(e), ok_ = Nav.okOf(e); if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['Escape', 'GoBack', 'BrowserBack'].includes(e.key) || (e.key === 'Backspace' && !typing && !Keys.on)) { if (back()) e.preventDefault(); return; }
+  if (Keys.on && !typing) { if (e.key === 'Backspace') { e.preventDefault(); return Keys.press('bs'); } if (e.key.length === 1) { e.preventDefault(); Keys.hw = true; return Keys.press(e.key === ' ' ? 'space' : e.key); } if (ok_ && Keys.hw) { e.preventDefault(); return Keys.press('ok'); } if (d) Keys.hw = false; }
+  if (e.key === 'ContextMenu') { e.preventDefault(); return over.innerHTML ? undefined : A.menu(); }
+  if (e.key === 'MediaPlayPause' && app.querySelector('[data-a=clock]') && !over.innerHTML) return A.clock();
+  if (!d && !ok_) return; if (typing && (ok_ || d === 'left' || d === 'right')) return;
+  e.preventDefault(); const woke = Nav.keysOn(true), t = performance.now(), r = S.race;
+  /* في «مين أسرع؟» كل فريق له سهم: اليمين للأول واليسار للثاني */
+  if (S.view === 'race' && r && !over.innerHTML && !r.done && r.by === null) { if (e.repeat) return; if (d === 'left' || d === 'right') { lock = t + 450; return A.buzz(d === 'right' ? 0 : 1); } return toast(`السهم اليمين زر فريق ${S.names[0]}، واليسار زر فريق ${S.names[1]}`); }
+  if (t < lock && S.view === 'race' && !over.innerHTML) return; if (ok_) { if (!e.repeat) Nav.press(); return; } if (woke && !Nav.now()) return Nav.focus(Nav.first(), false); if (e.repeat && t - (Nav.t || 0) < 85) return; Nav.t = t; Nav.move(d); });
+document.addEventListener('keydown', e => { if (S.view !== 'race' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; const t = { KeyL: 0, KeyA: 1 }[e.code]; if (t !== undefined) A.buzz(t); });
+document.addEventListener('keydown', e => { if (e.key === ' ' && !Keys.on && e.target.matches?.('g[data-a]')) { e.preventDefault(); act(e); } });
+document.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.f]?.(); });
+document.addEventListener('input', e => { const { id, value } = e.target; if (/^name[01]$/.test(id)) S.names[+id[4]] = value.trim() || ['الدلّة', 'الفنجان'][+id[4]]; if (id === 'mname') S.draft.name = value; const m = id.match(/^m([qa])(\d)$/); if (m) S.draft.q[+m[2]][m[1] === 'q' ? 1 : 2] = value; save(); });
+
+document.addEventListener('change', e => { if (/^name[01]$/.test(e.target.id) && S.names[0] === S.names[1]) toast('الفريقين لهم نفس الاسم، غيّروا واحد'); });
+
+Nav.hook.tick = () => beep(1150, .03, 'sine', 0, .05);
+Nav.hook.hint = e => { const h = document.getElementById('hint'); if (h) h.textContent = e.dataset.h || HINT; };
+WIDE.addEventListener('change', () => { if (!over.innerHTML) render(); });
+const start = d => { if (TVUA) Nav.keysOn(true); S = clean(d?.S || load()); let race = false;
+  try {
+    /* تحويل المحفوظ من النسخة القديمة */
+    delete S.solo; delete S.best; if (S.end && !S.end.id) delete S.end;
+    const old = !(S.ver >= 4); lift(S); if (old && S.board) renew(S.board);
+    if (old && S.hex?.q) for (const i in S.hex.q) mark(lk(S.hex.letters[i]), S.hex.q[i]);
+    if (S.hex && !S.hex.q) { if (['hex', 'hexask'].includes(S.view)) { S.hex.q = {}; S.view = 'hex'; } else delete S.hex; }
+    if (S.list && S.list.m === undefined && S.view === 'list') { S.list.order.slice(0, S.list.n + 1).forEach(i => mark('lists', i)); S.list.m = false; }
+    /* بعد التحديث: الوقت يبدأ من جديد وهو واقف */
+    if (S.view === 'ask') clock(SECS.board, null, false); if (S.view === 'hexask') clock(SECS.hex, null, false);
+    if (S.view === 'list' && S.list && !S.list.shown) { listClock(); stop(); }
+    if (S.view === 'act' && S.act?.st === 'play') { S.act.st = 'ready'; S.act.score[S.act.turn] -= S.act.got * 100; S.act.got = 0; }
+    if (S.view === 'race' && S.race && !S.race.done) { raceClock(false); race = true; }
+  } catch (e) { rescue(e); }
+  const newer = S.ver && S.ver < window.GAME_VERSION; S.ver = window.GAME_VERSION; save();
+  render(); if (race && S.view === 'race') { A.menu(); T.was = true; } connect(); if (newer) toast(`تحدثت اللعبة! هذي النسخة ${S.ver}`); };
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S }));
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
