@@ -2,9 +2,14 @@
 /* ===== إعدادات تقدر تغيرها ===== */
 const NAME = 'استراحة الفسح';
 const TAGLINE = 'فريقين، شاشة وحدة، وخمس فقرات ورهان أخير يكشف مين بطل الاستراحة.';
-const VALUES = { 1: 200, 2: 400, 3: 600 };
 const SECS = { board: 60, hex: 30, list: 30, act: 60, race: 20, buzz: 8, bet: 60, fib: 30, dumb: 30, rope: 15, cover: 60, vault: 45, maze: 60 };
-const RACE = [1, 1, 1, 1, 2, 2, 2, 3, 3, 3];          // مستوى كل سؤال في «مين أسرع؟»
+/* المستويات. كل سؤال صعوبته من 1 إلى 6: g = من وين يبدأ المستوى ووين يوصل، row = صعوبة خانات كل فئة في اللوحة (200، 200، 400، 400، 600، 600)، maze = طول المتاهة */
+const LEVELS = {
+  1: { name: 'سهل', all: 'السهلة', how: 'للعيال والعايلة. تبدأ خفيفة مرة وتوصل للوسط.', g: [1, 3], row: [1, 1, 2, 2, 3, 3], maze: [21, 25] },
+  2: { name: 'متوسط', all: 'المتوسطة', how: 'للربع. تبدأ سهلة وتوصل لأسئلة تتعبكم.', g: [2, 5], row: [2, 3, 3, 4, 4, 5], maze: [25, 29] },
+  3: { name: 'صعب', all: 'الصعبة', how: 'للي واثق من نفسه. تبدأ من الوسط وتوصل لأصعب شي عندنا.', g: [4, 6], row: [4, 4, 5, 5, 6, 6], maze: [31, 35] },
+};
+const RACE = [1, 1, 1, 1, 2, 2, 2, 3, 3, 3];          // نقاط كل سؤال في «مين أسرع؟» من RACE_PTS
 const RACE_PTS = { 1: 100, 2: 200, 3: 300 };
 const FIB_N = 8, DUMB_N = 10, COVER_N = 6;             // كم جولة في «صدق ولا خرط» و«الوصف الغبي» و«الصورة المغطاة»
 const ROPE_END = 4, ROPE_MAX = 24;                     // كم سحبة تطيّح الفريق، وأكثر عدد أسئلة في «شد الحبل»
@@ -17,7 +22,7 @@ const KEY = 'fatahel.v1';
 const app = document.getElementById('app'), top_ = document.getElementById('top'), over = document.getElementById('over'), say = document.getElementById('say');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const fresh = () => ({ view: 'home', names: ['الدلّة', 'الفنجان'], wins: [0, 0], used: {}, era: {}, custom: [], pick: [], mute: false, quiet: false, inMatch: false, run: { good: [0, 0], bad: [0, 0] }, glory: {} });
+const fresh = () => ({ view: 'home', names: ['الدلّة', 'الفنجان'], wins: [0, 0], used: {}, era: {}, custom: [], pick: [], lvl: 2, mute: false, quiet: false, inMatch: false, run: { good: [0, 0], bad: [0, 0] }, glory: {} });
 let S = fresh();
 /* شاشة التلفزيون (وأي شاشة عريضة): كل شي في شاشة وحدة بدون نزول، والحجم يكبر مع الشاشة */
 const root = document.documentElement, WIDE = matchMedia('(min-width:940px) and (min-aspect-ratio:29/20)');
@@ -29,7 +34,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const clean = d => { const f = fresh(), plain = o => o && typeof o === 'object' && !Array.isArray(o); if (!plain(d)) return f; const s = { ...f, ...d };
   for (const k in f) if (Array.isArray(f[k]) ? !Array.isArray(s[k]) : typeof f[k] === 'object' ? !plain(s[k]) : typeof s[k] !== typeof f[k]) s[k] = f[k];
   s.names = f.names.map((n, i) => typeof s.names[i] === 'string' && s.names[i] || n); s.wins = f.wins.map((_, i) => +s.wins[i] || 0);
-  for (const k in s.used) if (!Array.isArray(s.used[k])) delete s.used[k];
+  if (!LEVELS[s.lvl]) s.lvl = f.lvl; for (const k in s.used) if (!Array.isArray(s.used[k])) delete s.used[k];
   s.custom = s.custom.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string' && Array.isArray(c.q) && c.q.length === 6 && c.q.every(Array.isArray)); return s; };
 const cats = () => [...BANK, ...S.custom];
 /* الشاشات اللي فيها لعب ماشي */
@@ -41,32 +46,46 @@ const LKEYS = Object.keys(LETTERS), lk = l => 'L' + LKEYS.indexOf(l);
 const rnd = a => a[Math.random() * a.length | 0];
 const free = (key, n, ok = () => true) => { const u = new Set(S.used[key]); return [...Array(n).keys()].filter(i => !u.has(i) && ok(i)); };
 const mark = (key, i) => { if (i === undefined) return; const u = S.used[key] ??= []; if (!u.includes(i)) { u.push(i); push(); } };
-const ofLevel = (c, l) => free(c.id, c.q.length, i => c.q[i][0] === l);
-const rounds = c => Math.min(...[1, 2, 3].map(l => ofLevel(c, l).length >> 1));
+/* المستوى الحين: مستوى التحدي إذا نلعب تحدي، وإلا اللي اختاروه للفقرة */
+const lvl = () => { const l = inM() ? S.match.lvl : S.lvl; return LEVELS[l] ? l : 2; };
+const inLv = (g, l = lvl()) => g >= LEVELS[l].g[0] && g <= LEVELS[l].g[1];
+const own = c => c.id.startsWith('my'); // فئة كتبوها اللاعبين: أسئلتها ست، ومستوياتها 1 و2 و3 بس
+const gradeOf = key => { const c = BANK.find(x => x.id === key); if (c) return i => c.q[i][0]; const s = key[0] === 'L' ? GRADE.letters[+key.slice(1)] : GRADE[key]; return i => +s?.[i] || 4; };
+/* التدرّج: p من 0 (أول الجولة) إلى 1 (آخرها). وفي التحدي كل فقرة تبدأ وتخلص أصعب شوي من اللي قبلها */
+const climb = (p, l = lvl()) => { const [a, b] = LEVELS[l].g; if (inM()) p = .1 * Math.min(4, S.match.log.length) + .6 * p; return a + Math.round(p * (b - a)); };
+/* أقرب الأسئلة للصعوبة المطلوبة. اللي داخل المستوى أولى من اللي براه */
+const off = (g, to, l) => Math.abs(g - to) + (inLv(g, l) ? 0 : 6);
+const nearest = (ids, grade, to, l = lvl()) => { const m = Math.min(...ids.map(i => off(grade(i), to, l))); return rnd(ids.filter(i => off(grade(i), to, l) === m)); };
+const pickOne = (key, n, to, l) => nearest(free(key, n), gradeOf(key), to, l);
+const left = (key, n, l) => { const g = l && gradeOf(key); return free(key, n, g ? i => inLv(g(i), l) : undefined).length; };
+const rounds = (c, l = lvl()) => own(c) ? Math.min(...[1, 2, 3].map(x => free(c.id, c.q.length, i => c.q[i][0] === x).length >> 1)) : left(c.id, c.q.length, l) / 6 | 0;
 const held = id => new Set(S.board?.cats.filter(c => c.id === id).flatMap(c => c.qs.map(q => q.i))); // أسئلة محجوزة في اللوحة المفتوحة
-const forRace = (c, l) => { const h = held(c.id); return ofLevel(c, l).filter(i => !h.has(i)); };
+const forRace = c => { const h = held(c.id); return free(c.id, c.q.length, i => !h.has(i)); };
 const freeLetters = () => LKEYS.filter(l => free(lk(l), LETTERS[l].length).length);
 const stock = {
-  board: () => cats().reduce((n, c) => n + free(c.id, c.q.length).length, 0),
-  race: () => BANK.reduce((n, c) => n + free(c.id, c.q.length).length, 0),
-  hex: () => LKEYS.reduce((n, l) => n + free(lk(l), LETTERS[l].length).length, 0),
-  list: () => free('lists', LISTS.length).length,
-  act: () => free('acts', ACTS.length).length,
-  fib: () => free('facts', FACTS.length).length,
-  dumb: () => free('dumb', DUMB.length).length,
-  cover: () => free('pics', PICS.length).length,
-  rope: () => stock.race(), vault: () => stock.race(), maze: () => Infinity,
+  board: l => cats().reduce((n, c) => n + (own(c) ? left(c.id, c.q.length) : left(c.id, c.q.length, l)), 0),
+  race: l => BANK.reduce((n, c) => n + left(c.id, c.q.length, l), 0),
+  hex: l => LKEYS.reduce((n, x) => n + left(lk(x), LETTERS[x].length, l), 0),
+  list: l => left('lists', LISTS.length, l),
+  act: l => left('acts', ACTS.length, l),
+  fib: l => left('facts', FACTS.length, l),
+  dumb: l => left('dumb', DUMB.length, l),
+  cover: l => left('pics', PICS.length, l),
+  rope: l => stock.race(l), vault: l => stock.race(l), maze: () => Infinity,
 };
+/* الفقرات اللي أسئلتها من الفئات: فيها أسئلة تكفي كل مستوى لحاله. الباقي إذا خلص مستواها ناخذ الأقرب له */
+const STRICT = ['race', 'rope', 'vault'];
 const KEYS = { race: () => BANK.map(c => c.id), rope: () => KEYS.race(), vault: () => KEYS.race(), fib: () => ['facts'], dumb: () => ['dumb'], cover: () => ['pics'], hex: () => LKEYS.map(lk), list: () => ['lists'], act: () => ['acts'], all: () => [...cats().map(c => c.id), ...LKEYS.map(lk), 'lists', 'acts', 'facts', 'dumb', 'pics'] };
 /* نسخة 4 بدّلت أسئلة كثيرة في أماكنها: عهدها يبدأ من 1000، والسجل اللي قبله نخلي منه الأسئلة اللي بقت بس */
 const AGE = 1000;
 const lift = o => { for (const k of [...BANK.map(c => c.id), ...LKEYS.map(lk)]) if ((+o.era[k] || 0) < AGE) { if (Array.isArray(o.used[k])) o.used[k] = o.used[k].filter(i => KEPT[k]?.includes(i)); o.era[k] = (+o.era[k] || 0) + AGE; } return o; };
 /* لوحة مفتوحة من قبل التحديث: الخانات اللي ما انلعبت تاخذ أسئلة من المستوى الجديد */
 const renew = b => { for (const [x, c] of b.cats.entries()) { const now = BANK.find(k => k.id === c.id); if (!now) continue;
-    for (const [y, q] of c.qs.entries()) { const l = q.v / 200, is = now.q[q.i]; if (q.done !== null || b.cur && b.cur.c === x && b.cur.i === y || is && is[0] === l && is[1] === q.q) continue;
-      const i = rnd(ofLevel(now, l).filter(n => !c.qs.some(z => z.i === n))); if (i !== undefined) Object.assign(q, { q: now.q[i][1], a: now.q[i][2], p: now.q[i][6], i }); } }
+    for (const [y, q] of c.qs.entries()) { const is = now.q[q.i]; if (q.done !== null || b.cur && b.cur.c === x && b.cur.i === y || is && is[1] === q.q) continue;
+      const i = nearest(free(c.id, now.q.length, n => !c.qs.some(z => z.i === n)), n => now.q[n][0], LEVELS[2].row[y], 2); if (i !== undefined) Object.assign(q, { q: now.q[i][1], a: now.q[i][2], p: now.q[i][6], i }); } }
   b.prev = null; if (b.snap) { const { snap, ...rest } = b; b.snap = JSON.stringify({ ...rest, cur: null }); } };
-const refill = keys => { for (const k of keys) { S.used[k] = []; S.era[k] = (S.era[k] || 0) + 1; } push(); };
+/* l = نعيد أسئلة هالمستوى بس */
+const refill = (keys, l) => { for (const k of keys) { S.used[k] = l ? (S.used[k] || []).filter(i => !inLv(gradeOf(k)(i), l)) : []; S.era[k] = (S.era[k] || 0) + 1; } push(); };
 
 /* السجل ينحفظ في حساب اللاعب إذا الصفحة مفتوحة من claude.ai، وإلا يبقى في المتصفح */
 const cloud = { ref: null, ready: false, busy: false, t: 0 };
@@ -159,10 +178,11 @@ const MODES = [
   ['maze', 'وجّهني', 'متاهة، واللي ماسك الريموت ظهره للشاشة وفريقه يوجهه.', 'mazenew'],
 ];
 const MODE = Object.fromEntries(MODES.map(([id, name, , start]) => [id, { name, start }]));
-const chip = id => { const n = stock[id](); return !n ? 'خلصت، وتقدرون تعيدونها' : id === 'list' ? nq(n, 'قائمة جديدة', 'قائمتين جديدتين', 'قوائم جديدة', 'قائمة جديدة') : id === 'act' ? nq(n, 'كلمة جديدة', 'كلمتين جديدتين', 'كلمات جديدة', 'كلمة جديدة') : id === 'maze' ? 'متاهة جديدة كل مرة' : id === 'cover' ? nq(n, 'صورة جديدة', 'صورتين جديدتين', 'صور جديدة', 'صورة جديدة') : id === 'dumb' ? nq(n, 'وصف جديد', 'وصفين جديدين', 'أوصاف جديدة', 'وصف جديد') : nq(n, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد'); };
+const chip = (id, l) => { const n = stock[id](l); if (l && id === 'maze') return ['', 'متاهات قصيرة', 'متاهات متوسطة', 'متاهات طويلة'][l]; return !n ? 'خلصت، وتقدرون تعيدونها' : id === 'list' ? nq(n, 'قائمة جديدة', 'قائمتين جديدتين', 'قوائم جديدة', 'قائمة جديدة') : id === 'act' ? nq(n, 'كلمة جديدة', 'كلمتين جديدتين', 'كلمات جديدة', 'كلمة جديدة') : id === 'maze' ? 'متاهة جديدة كل مرة' : id === 'cover' ? nq(n, 'صورة جديدة', 'صورتين جديدتين', 'صور جديدة', 'صورة جديدة') : id === 'dumb' ? nq(n, 'وصف جديد', 'وصفين جديدين', 'أوصاف جديدة', 'وصف جديد') : nq(n, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد'); };
 /* فقرات التحدي: أربع عشوائية فيها أسئلة تكفي، ولوحة الفئات آخر شي */
-const newOrder = () => { const min = { race: 40, rope: ROPE_MAX, vault: VAULT_MAX, hex: 60, act: 40, fib: FIB_N, dumb: DUMB_N, cover: COVER_N }, all = shuffle(MODES.map(m => m[0]).filter(id => id !== 'board')), ok = id => stock[id]() >= (min[id] || 1); return [...all.filter(ok), ...all.filter(id => !ok(id))].slice(0, 4).concat('board'); };
+const newOrder = l => { const min = { race: 40, rope: ROPE_MAX, vault: VAULT_MAX, hex: 60, act: 40, fib: FIB_N, dumb: DUMB_N, cover: COVER_N }, all = shuffle(MODES.map(m => m[0]).filter(id => id !== 'board')), ok = id => stock[id](STRICT.includes(id) ? l : undefined) >= (min[id] || 1); return [...all.filter(ok), ...all.filter(id => !ok(id))].slice(0, 4).concat('board'); };
 const order = () => { const o = S.match.order; return Array.isArray(o) && o.length === ORDER.length && o.every(id => MODE[id]) ? o : ORDER; };
+const lvlOf = m => LEVELS[m.lvl] ? m.lvl : 2;
 const wonBy = t => S.match.log.filter(x => x.w === t).length;
 /* المتصدر بعد الفقرات، والبطل ما يتحدد إلا بعد الرهان الأخير */
 const lead = () => { const m = S.match, p = [wonBy(0), wonBy(1)]; if (p[0] >= TO_WIN) return 0; if (p[1] >= TO_WIN) return 1; return m.log.length >= ORDER.length && p[0] !== p[1] ? +(p[1] > p[0]) : null; };
@@ -202,13 +222,13 @@ const V = {
     if (lead() !== null && !m.tie) return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>الرهان الأخير</h1><p>${team(lead())} متصدر. كل فقرة فزتوا فيها صارت 1000 نقطة، وتراهنون منها.</p></div>${path()}
       <div class="acts"><div class="row">${btn('betnew', m.bet ? 'كمّلوا الرهان' : 'ابدأوا الرهان', '', 'sun')}${btn('betskip', 'توّجوا المتصدر', '', 'thin')}${btn('go', 'الرئيسية', 'home', 'thin')}</div></div></section>`;
     const next = tied() ? undefined : order()[m.log.length];
-    return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>${next ? `الفقرة ${m.log.length + 1} من ${ORDER.length}: ${MODE[next].name}` : 'تعادل! نحسمها بسؤال واحد'}</h1><p>${next ? 'اللي يفوز بثلاث يدخل الرهان الأخير وهو متصدر.' : 'أول فريق يجاوب صح ياخذ التحدي كله.'}</p></div>${path()}
-      <div class="acts"><div class="row">${btn('stage', next ? S[next]?.m && ['board', 'hex'].includes(next) ? 'كمّلوا الفقرة' : 'ابدأوا الفقرة' : 'سؤال الحسم', '', 'sun')}${btn('go', 'الرئيسية', 'home', 'thin')}${m.log.length || S[next]?.m ? btn('matchend', 'إلغاء التحدي', '', 'thin') : btn('reroll', 'غيّروا الفقرات', '', 'thin')}</div></div></section>`; },
+    return `<section class="play pathv">${duel([wonBy(0), wonBy(1)], null, undefined, sub)}<div class="head"><h1>${next ? `الفقرة ${m.log.length + 1} من ${ORDER.length}: ${MODE[next].name}` : 'تعادل! نحسمها بسؤال واحد'}</h1><p>${next ? `المستوى ${LEVELS[lvlOf(m)].name}، ويصعب فقرة بعد فقرة. اللي يفوز بثلاث يتصدر.` : 'أول فريق يجاوب صح ياخذ التحدي كله.'}</p></div>${path()}
+      <div class="acts"><div class="row">${btn('stage', next ? S[next]?.m && ['board', 'hex'].includes(next) ? 'كمّلوا الفقرة' : 'ابدأوا الفقرة' : 'سؤال الحسم', '', 'sun')}${tv() && !m.log.length && !S[next]?.m ? '' : btn('go', 'الرئيسية', 'home', 'thin')}${m.log.length || S[next]?.m ? btn('matchend', 'إلغاء التحدي', '', 'thin') : btn('reroll', 'غيّروا الفقرات', '', 'thin') + btn('matchnew', 'غيّروا المستوى', '', 'thin')}</div></div></section>`; },
 
   bet: () => { const b = S.match.bet, t = b.t, n = b.put[t], cat = `<div class="tag">${icon(b.id)}<span>${esc(b.c)}</span>${n ? `<b>الرهان ${n}</b>` : ''}</div>`, sub = x => b.ok[x] !== null ? b.ok[x] ? 'صابوا' : 'غلطوا' : b.put[x] ? `راهنوا بـ${b.put[x]}` : x === t ? 'الدور عليكم' : 'انتظار';
     const q = b.st === 'ask' || b.st === 'show' ? BANK.find(c => c.id === b.id).q[b.q[t]] : null;
     return `<section class="play betv">${duel(b.sum, t, undefined, sub)}<div class="card">${cat}${q ? `<div class="q">${flag(q[6])}<h1>${esc(q[1])}</h1></div>${b.st === 'show' ? `<p class="ans">${esc(q[2])}</p>` : clockHTML()}`
-      : b.st === 'put' ? `<h1>${team(t)}، بكم تراهنون؟</h1><p>${t === b.first ? 'عرفتوا الفئة بس، والسؤال صعب.' : `${team(1 - t)} راهنوا بـ${b.put[1 - t]}. دوركم.`} الصح يزيدكم الرهان، والغلط ينقصه.</p>`
+      : b.st === 'put' ? `<h1>${team(t)}، بكم تراهنون؟</h1><p>${t === b.first ? 'عرفتوا الفئة بس، والسؤال من أصعب أسئلة مستواكم.' : `${team(1 - t)} راهنوا بـ${b.put[1 - t]}. دوركم.`} الصح يزيدكم الرهان، والغلط ينقصه.</p>`
       : `${t ? ART.finjan() : ART.dallah()}<h1>${team(t)}، السؤال لكم</h1><p>${t === b.first ? 'لكل فريق سؤال من نفس الفئة. لا يجاوب إلا فريقكم.' : `هذا آخر سؤال في التحدي. ${b.sum[t] + n > b.sum[1 - t] ? 'إذا صبتوا، البطولة لكم.' : 'إذا صبتوا، تتعادلون.'}`}</p>`}</div>
       <div class="acts ${b.st === 'show' ? 'ask3' : ''}">${b.st === 'put' ? `<div class="row">${[[4, 'الربع'], [2, 'النص'], [1, 'الكل']].map(([d, l]) => btn('betput', `${l}<small>${b.sum[t] / d}</small>`, d, 'c' + t)).join('')}</div>` : b.st === 'ready' ? `<div class="row">${btn('betask', 'أظهروا السؤال', '', 'sun')}</div>` : b.st === 'ask' ? `<div class="row">${btn('betshow', 'أظهر الجواب', '', 'sun')}</div>`
       : `<h2 class="mid">${team(t)} جاوب صح؟</h2><div class="row">${btn('betok', 'إي، صح', 1, 'c' + t)}${btn('betok', 'غلط', 0, 'thin')}</div>`}</div></section>`; },
@@ -221,9 +241,9 @@ const V = {
       <ul class="titles">${TITLES.map(x => { const has = [0, 1].map(t => glory(t).t.includes(x.id)); return `<li class="${has[0] || has[1] ? 'got' : ''}"><b>${esc(x.name)}</b><small>${esc(x.how)}</small><span>${icon(x.ic)}${[0, 1].map(t => `<i class="t${t} ${has[t] ? 'on' : ''}">${has[t] ? '✓' : x.cat ? `${Math.min(+glory(t).c[x.id] || 0, EXPERT_AT)}/${EXPERT_AT}` : ''}</i>`).join('')}</span></li>`; }).join('')}</ul>
       <div class="row bar"><p class="who">${[0, 1].map(t => `<span class="t${t}"><i></i>${team(t)}: ${nq(glory(t).t.length, 'لقب واحد', 'لقبين', 'ألقاب', 'لقب').replace(/^0 .*/, 'بدون ألقاب')}</span>`).join('')}</p>${btn('go', 'الرئيسية', 'home', 'sun')}</div></section>`,
 
-  setup: () => { const n = S.pick.length, ok = cats().filter(rounds).length;
-    return `<section class="page"><div class="head"><h1>اختاروا ست فئات</h1><p>${ok < 6 ? `${ok ? `باقي ${nq(ok, 'فئة وحدة', 'فئتين', 'فئات', 'فئة')} بس فيها أسئلة جديدة` : 'خلصت أسئلة كل الفئات'}. اضغطوا على فئة خلصانة إذا تبون تعيدونها.` : `كل فريق يختار ثلاث. اخترتوا ${n} من 6.`}</p></div>
-      <div class="cats">${cats().map(c => { const on = S.pick.includes(c.id), dry = !rounds(c); return `<button class="cat ${on ? 'on' : ''} ${dry ? 'dry' : ''}" data-a="cat" data-v="${c.id}" aria-pressed="${on}">${icon(I[c.id] ? c.id : 'mine')}<b>${esc(c.name)}</b><small>${dry ? 'خلصت. اضغط للإعادة' : nq(free(c.id, c.q.length).length, 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد')}</small></button>`; }).join('')}</div>
+  setup: () => { const n = S.pick.length, ok = cats().filter(c => rounds(c)).length;
+    return `<section class="page"><div class="head"><h1>اختاروا ست فئات</h1><p>${ok < 6 ? `${ok ? `باقي ${nq(ok, 'فئة وحدة', 'فئتين', 'فئات', 'فئة')} بس فيها أسئلة ${lvl() === 1 ? 'سهلة' : lvl() === 2 ? 'متوسطة' : 'صعبة'} جديدة` : `خلصت الأسئلة ${LEVELS[lvl()].all} في كل الفئات`}. اضغطوا على فئة خلصانة إذا تبون تعيدونها.` : `المستوى ${LEVELS[lvl()].name}. كل فريق يختار ثلاث، واخترتوا ${n} من 6.`}</p></div>
+      <div class="cats">${cats().map(c => { const on = S.pick.includes(c.id), dry = !rounds(c); return `<button class="cat ${on ? 'on' : ''} ${dry ? 'dry' : ''}" data-a="cat" data-v="${c.id}" aria-pressed="${on}">${icon(I[c.id] ? c.id : 'mine')}<b>${esc(c.name)}</b><small>${dry ? 'خلصت. اضغط للإعادة' : nq(left(c.id, c.q.length, own(c) ? 0 : lvl()), 'سؤال جديد', 'سؤالين جديدين', 'أسئلة جديدة', 'سؤال جديد')}</small></button>`; }).join('')}</div>
       <div class="row bar">${btn('rand', 'اختر لنا عشوائي', '', 'thin')}${btn('start', 'ابدأ اللوحة', '', 'sun', n !== 6)}</div></section>`; },
 
   board: () => { const b = S.board;
@@ -351,8 +371,10 @@ const wheelDo = i => { shut(); const b = S.board, c = b.cur, v = b.cats[c.c].qs[
 /* ===== منطق الفقرات ===== */
 const first = () => S.inMatch && S.match ? S.match.log.length % 2 : 0; // في التحدي يتبادلون البداية
 const inM = () => !!(S.inMatch && S.match);
+/* ست أسئلة من الفئة، مرتبة من الأسهل للأصعب */
+const sixOf = c => { const g = i => c.q[i][0], got = []; for (const to of own(c) ? [1, 1, 2, 2, 3, 3] : LEVELS[lvl()].row) got.push(nearest(free(c.id, c.q.length, i => !got.includes(i)), g, to, own(c) ? 1 : lvl())); return got.sort((a, b) => g(a) - g(b)); };
 const newBoard = () => { S.board = null; const list = S.pick.map(id => { const c = cats().find(x => x.id === id);
-    return { id, name: c.name, qs: [1, 2, 3].flatMap(l => shuffle(ofLevel(c, l)).slice(0, 2).map(i => ({ v: VALUES[l], q: c.q[i][1], a: c.q[i][2], p: c.q[i][6], i, done: null }))) }; });
+    return { id, name: c.name, qs: sixOf(c).map((i, k) => ({ v: 200 * ((k >> 1) + 1), q: c.q[i][1], a: c.q[i][2], p: c.q[i][6], i, done: null })) }; });
   S.board = { cats: list, turn: first(), score: [0, 0], perk: [{}, {}], arm: null, cur: null, prev: null, m: inM(), low: [0, 0], mines: [null, null], plant: { t: 0, st: 'close' } }; news = []; };
 const give = w => { const b = S.board, c = b.cur, q = b.cats[c.c].qs[c.i]; let v = q.v;
   b.prev = b.snap; delete b.snap; b.mem = JSON.stringify([S.glory, S.run]); const turn = b.turn, was = [...b.score]; let plus = '';
@@ -370,11 +392,16 @@ const finish = (id, w, hex = false) => { const o = S[id], [a, b] = o.score; if (
 /* تتويج البطل. how: skip بدون رهان، bet بعد الرهان، sudden بعد سؤال الحسم */
 const crown = (w, how) => { const m = S.match, l = lead(); m.final = w; m.how = how; m.flip = l !== null && w !== l; if (how !== 'skip') S.wins[w]++; if (m.bet) m.end = m.bet.sum; delete m.bet; delete m.tie;
   if (wonBy(w) === 3 && !wonBy(1 - w)) earn(w, 'sweep'); if (m.flip) earn(w, 'comeback'); setGlory(w, g => { g.m = (+g.m || 0) + 1; }); if (glory(w).m >= 3) earn(w, 'kings'); good(); go('match'); talk(w, m.flip ? 'lead' : 'win'); };
-const dry = id => dialog(`<h2>خلصتوا أسئلة «${MODE[id].name}»</h2><p>ما بقى فيها أسئلة جديدة تكفي جولة. إذا عدتوها بترجع لكم أسئلة شفتوها قبل${['race', 'rope', 'vault'].includes(id) ? '، وتنعاد معها أسئلة لوحة الفئات' : ''}.</p><div class="row">${btn('refill', 'أعيدوها من الأول', id, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`);
+const dry = id => { const s = STRICT.includes(id); dialog(`<h2>خلصتوا ${s ? `الأسئلة ${LEVELS[lvl()].all}` : `أسئلة «${MODE[id].name}»`}</h2><p>ما بقى فيها أسئلة جديدة تكفي جولة. إذا عدتوها بترجع لكم أسئلة شفتوها قبل${s ? '، هنا وفي لوحة الفئات' : ''}.</p><div class="row">${btn('refill', 'أعيدوها من الأول', id, 'sun first')}${s && !inM() ? btn('ask4', 'غيّروا المستوى', id, 'thin') : ''}${btn('shut', 'لا، خلها', '', 'thin')}</div>`); };
+/* اختيار المستوى قبل كل تحدي أو فقرة. الإطار يوقف على آخر مستوى لعبتوه */
+const askLevel = id => dialog(`<div class="lv"><h2>${id === 'match' ? 'مستوى التحدي؟' : `«${MODE[id].name}»، أي مستوى؟`}</h2><p>${id === 'maze' ? 'كل ما صعب المستوى طالت المتاهة.' : id === 'match' ? 'الأسئلة تصعب شوي شوي، وكل فقرة أصعب من اللي قبلها.' : 'أول الأسئلة أخفها، وتصعب شوي شوي.'}</p>
+  <div class="lvs">${[1, 2, 3].map(l => `<button type="button" class="lvl l${l} ${l === S.lvl ? 'first' : ''}" data-a="lvl" data-v="${l},${id}"><i>${ART.finjan().repeat(l)}</i><b>${LEVELS[l].name}</b><span>${id === 'maze' ? '' : LEVELS[l].how}</span><small>${chip(id === 'match' ? 'race' : id, l)}</small></button>`).join('')}</div>
+  <div class="row">${btn('shut', 'رجوع', '', 'thin')}</div></div>`);
 
 /* لوحة ما كملت ومو من التحدي، وفيها لعب ينخسر */
 const half = id => !!S[id] && !S[id].m && (id === 'board' ? S.board.cats.some(c => c.qs.some(q => q.done !== null)) : id === 'hex' && S.hex.own.some(o => o !== null));
 
+const hexLvl = h => LEVELS[h.lvl] ? h.lvl : lvl(); // لوحة الحروف ممكن تنكمل بعدين، فمستواها معها
 const near = i => { const r = i / 5 | 0, c = i % 5, o = r % 2; return [[r, c - 1], [r, c + 1], [r - 1, c - 1 + o], [r - 1, c + o], [r + 1, c - 1 + o], [r + 1, c + o]].filter(([y, x]) => y >= 0 && y < 5 && x >= 0 && x < 5).map(([y, x]) => y * 5 + x); };
 const linked = (own, t) => { const st = [0, 1, 2, 3, 4].map(k => t ? k * 5 : k).filter(i => own[i] === t), seen = new Set(st); while (st.length) { const i = st.pop(); if (t ? i % 5 === 4 : i >= 20) return true; for (const j of near(i)) if (own[j] === t && !seen.has(j)) { seen.add(j); st.push(j); } } return false; };
 
@@ -394,31 +421,31 @@ const makeDraft = c => ({ id: c?.id || '', name: c?.name || '', q: c ? c.q.map(q
 const unsaved = () => S.view === 'make' && !!S.draft && JSON.stringify(S.draft) !== JSON.stringify(makeDraft(S.custom.find(c => c.id === S.draft.id)));
 
 /* ===== الفقرات الجديدة ===== */
-/* سؤال بأربع خيارات من المستوى المطلوب، ومن فئة ما طلعت قبل إذا أمكن. ترجع null إذا خلصت الأسئلة */
-const quiz = (l, seen) => { let from = [];
-  for (const x of [l, 3, 2, 1]) { from = BANK.map(c => [c, forRace(c, x)]).filter(y => y[1].length); if (from.length) { l = x; break; } }
+/* سؤال بأربع خيارات من أقرب صعوبة للمطلوب، ومن فئة ما طلعت قبل إذا أمكن. ترجع null إذا خلصت الأسئلة */
+const byGrade = (to, least = 1) => { for (const g of [1, 2, 3, 4, 5, 6].sort((a, b) => off(a, to) - off(b, to))) { const from = BANK.map(c => [c, forRace(c).filter(i => c.q[i][0] === g)]).filter(x => x[1].length >= least); if (from.length) return from; } return []; };
+const quiz = (to, seen) => { const from = byGrade(to);
   if (!from.length) return null; const fresh_ = from.filter(([c]) => !seen.includes(c.id)), [c, ids] = rnd(fresh_.length ? fresh_ : from), i = rnd(ids), q = c.q[i]; mark(c.id, i); seen.push(c.id);
-  return { id: c.id, c: c.name, l, q: q[1], a: q[2], p: q[6], o: shuffle(q.slice(2, 6)) }; };
+  return { id: c.id, c: c.name, g: q[0], q: q[1], a: q[2], p: q[6], o: shuffle(q.slice(2, 6)) }; };
 
 /* صدق ولا خرط: الجملة رقم 2 في FACTS هي الخرط */
-const fibDraw = () => { const x = S.fib, i = rnd(free('facts', FACTS.length)); if (i === undefined) return false; mark('facts', i); Object.assign(x, { i, o: shuffle([0, 1, 2]), by: x.turn, tries: 0, out: [], done: false, win: null }); return true; };
+const fibDraw = () => { const x = S.fib, i = pickOne('facts', FACTS.length, climb((x.n >> 1) / (FIB_N / 2 - 1))); if (i === undefined) return false; mark('facts', i); Object.assign(x, { i, o: shuffle([0, 1, 2]), by: x.turn, tries: 0, out: [], done: false, win: null }); return true; };
 const fibClock = (go = true) => clock(S.fib.tries ? SECS.fib / 2 : SECS.fib, () => fibMiss(), go);
 const fibMiss = k => { const x = S.fib; if (k !== undefined) x.out.push(k); bad(); react(null, x.by, { mute: true }); if (x.tries++) { stop(); x.done = true; render(); talk(Math.random() * 2 | 0, 'fooled'); return; }
   x.by = 1 - x.by; toast(`${k === undefined ? 'خلص الوقت' : 'هذي صدق'}. الفرصة لفريق ${S.names[x.by]}`); fibClock(); render(); };
 
 /* الوصف الغبي */
-const dumbDraw = () => { const x = S.dumb, i = rnd(free('dumb', DUMB.length)); if (i === undefined) return false; mark('dumb', i); x.i = i; x.show = false; return true; };
+const dumbDraw = () => { const x = S.dumb, i = pickOne('dumb', DUMB.length, climb(x.n / (DUMB_N - 1))); if (i === undefined) return false; mark('dumb', i); x.i = i; x.show = false; return true; };
 
 /* شد الحبل: pos موجب يعني الحبل عند الفريق الأول (يمين الشاشة)، وسالب عند الثاني */
 const fell = x => Math.abs(x.pos) >= ROPE_END;
-const ropeDraw = () => { const x = S.rope, q = quiz(x.n < 8 ? 1 : x.n < 16 ? 2 : 3, x.cats); if (!q) return false; Object.assign(x, { q, pick: null, done: false, was: x.pos }); return true; };
+const ropeDraw = () => { const x = S.rope, q = quiz(climb(Math.min(1, (x.n >> 1) / 6)), x.cats); if (!q) return false; Object.assign(x, { q, pick: null, done: false, was: x.pos }); return true; };
 const ropeClock = (go = true) => clock(SECS.rope, () => pull(-1), go);
 const pull = i => { const x = S.rope, t = x.turn, ok = x.q.o[i] === x.q.a; if (x.done) return; stop(); x.pick = i; x.done = true; x.was = x.pos; x.pos += ok === (t === 0) ? 1 : -1; if (ok) { x.score[t]++; good(); } else bad(); render();
   const end = fell(x), n = news.length; react(ok ? t : null, t, { id: x.q.id, mute: end }); if (end && news.length === n) talk(x.pos > 0 ? 0 : 1, 'fall'); };
 
 /* الصورة المغطاة */
 const coverVal = x => 850 - 50 * Math.max(1, x.open.length);
-const coverDraw = () => { const x = S.cover, i = rnd(free('pics', PICS.length)); if (i === undefined) return false; mark('pics', i); Object.assign(x, { i, open: [], show: false }); return true; };
+const coverDraw = () => { const x = S.cover, i = pickOne('pics', PICS.length, climb((x.n >> 1) / (COVER_N / 2 - 1))); if (i === undefined) return false; mark('pics', i); Object.assign(x, { i, open: [], show: false }); return true; };
 
 /* الخزنة */
 const codeOf = () => Array.from({ length: CODE }, () => Math.random() * 10 | 0);
@@ -429,8 +456,8 @@ const carve = () => { const g = Array(MW * MH).fill(0), seen = new Set([IN]), st
   while (st.length) { const i = st.at(-1), x = i % MW, y = i / MW | 0, to = [[x + 1, y, 1, 4], [x, y + 1, 2, 8], [x - 1, y, 4, 1], [x, y - 1, 8, 2]].filter(([a, b]) => a >= 0 && a < MW && b >= 0 && b < MH && !seen.has(b * MW + a));
     if (!to.length) { st.pop(); continue; } const [a, b, d, o] = rnd(to), j = b * MW + a; g[i] |= d; g[j] |= o; seen.add(j); st.push(j); } return g; };
 const wayLen = g => { const far = { [IN]: 0 }, q = [IN]; for (const i of q) for (const [bit, d] of Object.values(WAY)) if (g[i] & bit && far[i + d] === undefined) { far[i + d] = far[i] + 1; q.push(i + d); } return far[OUT]; };
-/* طريق بين 22 و30 خطوة، عشان المتاهات تكون متقاربة بين الفريقين */
-const newMaze = () => { let best = null, gap = Infinity; for (let i = 0; i < 300 && gap > 4; i++) { const g = carve(), d = Math.abs(wayLen(g) - 26); if (d < gap) { gap = d; best = g; } } return best; };
+/* طول الطريق حسب المستوى، وهو نفسه للفريقين. الجولة الثانية أطول شوي */
+const newMaze = to => { let best = null, gap = Infinity; for (let i = 0; i < 400 && gap; i++) { const g = carve(), d = Math.abs(wayLen(g) - to); if (d < gap) { gap = d; best = g; } } return best; };
 const mazeXY = i => `translate(${i % MW * 40 + 20}px,${(i / MW | 0) * 40 + 20}px)`;
 const mazeSVG = x => { let d = ''; x.g.forEach((v, i) => { const a = i % MW * 40, b = (i / MW | 0) * 40; if (!(v & 1) && i % MW < MW - 1) d += `M${a + 40} ${b}v40`; if (!(v & 2) && i < OUT) d += `M${a} ${b + 40}h40`; });
   return `<svg class="maze" viewBox="-6 -6 ${MW * 40 + 12} ${MH * 40 + 12}" role="img" aria-label="متاهة"><rect x="-3" y="-3" width="${MW * 40 + 6}" height="${MH * 40 + 6}" rx="9" fill="#fff" stroke="#7a0f2b" stroke-width="6"/><g style="transform:${mazeXY(OUT)}"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#ffd34d"/><path d="M-7 12V-12L11-5L-7 2" fill="#12a594" stroke="#2a0a12" stroke-width="3" stroke-linejoin="round"/></g><path d="${d}" fill="none" stroke="#7a0f2b" stroke-width="6" stroke-linecap="round"/>
@@ -445,15 +472,15 @@ const RESUME = {
 };
 
 /* مين أسرع؟ */
-const raceDraw = () => { const r = S.race, q = quiz(r.sudden ? 3 : RACE[r.n], r.cats); if (!q) return false; Object.assign(r, { q, by: null, out: [], wrong: [], done: false, win: null }); return true; };
+const raceDraw = () => { const r = S.race, q = quiz(r.sudden ? LEVELS[lvl()].g[1] : climb(r.n / (RACE.length - 1)), r.cats); if (!q) return false; q.l = r.sudden ? 3 : RACE[r.n]; Object.assign(r, { q, by: null, out: [], wrong: [], done: false, win: null }); return true; };
 const raceClock = (go = true) => S.race.by === null ? clock(SECS.race, () => { S.race.done = true; bad(); render(); }, go) : clock(SECS.buzz, () => raceMiss(), go);
 const raceMiss = i => { const r = S.race; if (i !== undefined) r.wrong.push(i); r.out.push(r.by); bad(); react(null, r.by, { mute: true }); if (r.out.length > 1) { stop(); r.done = true; render(); if (Math.random() < .4) talk(Math.random() * 2 | 0, 'none'); return; } r.by = 1 - r.by; toast(`${i === undefined ? 'خلص الوقت' : 'غلط'}. الفرصة لفريق ${S.names[r.by]}`); raceClock(); render(); };
-const raceStart = sudden => { const n = l => BANK.reduce((s, c) => s + forRace(c, l).length, 0); if (sudden ? !(n(1) + n(2) + n(3)) : [1, 2, 3].some(l => n(l) < RACE.filter(x => x === l).length)) return dry('race');
+const raceStart = sudden => { const n = f => BANK.reduce((s, c) => s + forRace(c).filter(i => f(c.q[i][0])).length, 0); if (sudden ? !n(() => true) : n(g => inLv(g)) < RACE.length) return dry('race');
   S.race = { n: 0, score: [0, 0], cats: [], sudden, m: inM() }; raceDraw(); go('race'); raceClock(); };
 
 /* ولا كلمة */
 const actDone = () => { const x = S.act; x.st = 'done'; render(); if (x.got >= 8 && earn(x.turn, 'actors')) return talk(x.turn, '', '', `لقب جديد لفريق {a}: «${nameOf('actors')}»`); if (x.got >= 6) talk(x.turn, 'actgood'); else if (x.got < 2) talk(1 - x.turn, 'actbad'); };
-const actWord = () => { const x = S.act, f = free('acts', ACTS.length); if (x.n >= x.cap || !f.length) { stop(); x.st = 'done'; x.dry = true; return; } x.w = rnd(f); x.n++; mark('acts', x.w); };
+const actWord = () => { const x = S.act, f = free('acts', ACTS.length); if (x.n >= x.cap || !f.length) { stop(); x.st = 'done'; x.dry = true; return; } x.w = nearest(f, gradeOf('acts'), climb(((x.r >> 1) + Math.min(1, x.n / 8)) / 2)); x.n++; mark('acts', x.w); };
 
 /* ===== الأوامر ===== */
 const A = {
@@ -477,14 +504,17 @@ const A = {
   own: () => go('own'),
   shut: () => { shut(); if (T.was) { T.was = false; run(); } },
   mode: id => half(id) ? dialog(`<h2>عندكم «${MODE[id].name}» ما كملت</h2><p>إذا بدأتوا وحدة جديدة تنمسح القديمة ونقاطها.</p><div class="row">${btn('go', 'كمّلوا القديمة', id, 'sun first')}${btn('modenew', 'ابدأوا جديدة', id, 'thin')}</div><div class="row">${btn('shut', 'رجوع', '', 'thin')}</div>`) : A.modenew(id),
-  modenew: id => { S.inMatch = false; news = []; A[MODE[id].start](); },
-  matchnew: () => { news = []; S.match = { log: [], final: null, order: newOrder() }; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('match'); },
+  modenew: id => askLevel(id),
+  ask4: id => askLevel(id),
+  lvl: v => { const [l, id] = v.split(','); S.lvl = +l; shut(); beep(500 + 120 * l, .12); if (id === 'match') return A.matchgo(); S.inMatch = false; news = []; A[MODE[id].start](); },
+  matchnew: () => askLevel('match'),
+  matchgo: () => { news = []; S.match = { log: [], final: null, lvl: S.lvl, order: newOrder(S.lvl) }; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('match'); },
   stage: () => { S.inMatch = true; const id = order()[S.match.log.length]; news = []; if (tied()) return raceStart(true); if (['board', 'hex'].includes(id) && S[id]?.m) return go(id);
     if (half(id)) return dialog(`<h2>عندكم «${MODE[id].name}» ما كملت برا التحدي</h2><p>إذا بدأتوا فقرة التحدي تنمسح القديمة ونقاطها.</p><div class="row">${btn('stagego', 'ابدأوا الفقرة', id, 'sun')}${btn('shut', 'رجوع', '', 'thin')}</div>`); A.stagego(id); },
-  reroll: () => { S.match.order = newOrder(); beep(700); render(); },
+  reroll: () => { S.match.order = newOrder(lvlOf(S.match)); beep(700); render(); },
   stagego: id => { S.inMatch = true; A[MODE[id].start](); },
   betnew: () => { const m = S.match; if (m.bet) { if (m.bet.st === 'ask') clock(SECS.bet, null, false); return go('bet'); }
-    let from = []; for (const l of [3, 2, 1]) { from = BANK.map(c => [c, shuffle(forRace(c, l))]).filter(x => x[1].length > 1); if (from.length) break; }
+    const from = byGrade(LEVELS[lvlOf(m)].g[1], 2).map(([c, ids]) => [c, shuffle(ids)]);
     if (!from.length) { toast('ما بقت أسئلة جديدة للرهان'); return A.betskip(); }
     const [c, ids] = rnd(from), w = lead(); m.bet = { id: c.id, c: c.name, q: ids.slice(0, 2), sum: [0, 1].map(t => 1000 + 1000 * wonBy(t)), put: [null, null], ok: [null, null], first: w, t: w, st: 'put' }; go('bet'); },
   betskip: () => crown(lead(), 'skip'),
@@ -500,7 +530,7 @@ const A = {
   matchend: () => dialog(`<h2>تلغون التحدي؟</h2><p>نتيجة التحدي تضيع، ونتيجة السهرة تبقى.</p><div class="row">${btn('matchendok', 'ألغوا التحدي', '', 'sun')}${btn('shut', 'كمّلوا', '', 'thin')}</div>`),
   matchendok: () => { delete S.match; for (const k of ['board', 'hex']) if (S[k]) S[k].m = false; go('home'); },
   again: () => dialog(`<h2>تعيدون كل الأسئلة من جديد؟</h2><p>بينمسح سجل الأسئلة اللي لعبتوها، وبترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'امسحوا السجل', 'all', 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`),
-  refill: v => { refill(KEYS[v] ? KEYS[v]() : [v]); shut(); if (MODE[v]) return v === 'race' && S.inMatch && S.match && tied() ? raceStart(true) : A[MODE[v].start](); toast(v === 'all' ? 'رجعت كل الأسئلة جديدة' : 'رجعت أسئلة الفئة جديدة'); render(); },
+  refill: v => { refill(KEYS[v] ? KEYS[v]() : [v], STRICT.includes(v) || BANK.some(c => c.id === v) ? lvl() : 0); shut(); if (MODE[v]) return v === 'race' && S.inMatch && S.match && tied() ? raceStart(true) : A[MODE[v].start](); toast(v === 'all' ? 'رجعت كل الأسئلة جديدة' : 'رجعت أسئلة الفئة جديدة'); render(); },
   zero: () => { S.wins = [0, 0]; render(); },
   mute: () => { S.mute = !S.mute; render(); if (over.querySelector('.pause')) A.menu(); },
   quiet: () => { S.quiet = !S.quiet; hushTalk(); save(); if (over.querySelector('.pause')) return A.menu(); render(); toast(S.quiet ? 'سكتت الدلة والفنجان' : 'رجعوا يتكلمون'); },
@@ -509,8 +539,8 @@ const A = {
   clock: () => { if (T.id) stop(); else { if (!T.left) T.left = T.total; run(); } drawClock(); },
 
   setup: () => { S.pick = S.pick.filter(id => cats().some(c => c.id === id && rounds(c))); go('setup'); },
-  cat: v => { const c = cats().find(x => x.id === v), i = S.pick.indexOf(v); if (i < 0 && !rounds(c)) return dialog(`<h2>خلصتوا أسئلة «${esc(c.name)}»</h2><p>إذا عدتوها بترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'أعيدوها من الأول', v, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`); if (i >= 0) S.pick.splice(i, 1); else if (S.pick.length < 6) S.pick.push(v); else return toast('اخترتوا ست فئات. شيلوا وحدة أول'); beep(500 + S.pick.length * 60); render(); if (S.pick.length === 6 && root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]')); },
-  rand: () => { S.pick = shuffle(cats().filter(rounds).map(c => c.id)).slice(0, 6); beep(700); render(); if (root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]:not(:disabled)') || Nav.now()); },
+  cat: v => { const c = cats().find(x => x.id === v), i = S.pick.indexOf(v); if (i < 0 && !rounds(c)) return dialog(`<h2>خلصتوا ${own(c) ? '' : `الأسئلة ${LEVELS[lvl()].all} في `}«${esc(c.name)}»</h2><p>إذا عدتوها بترجع لكم أسئلة شفتوها قبل.</p><div class="row">${btn('refill', 'أعيدوها من الأول', v, 'sun')}${btn('shut', 'لا، خلها', '', 'thin')}</div>`); if (i >= 0) S.pick.splice(i, 1); else if (S.pick.length < 6) S.pick.push(v); else return toast('اخترتوا ست فئات. شيلوا وحدة أول'); beep(500 + S.pick.length * 60); render(); if (S.pick.length === 6 && root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]')); },
+  rand: () => { S.pick = shuffle(cats().filter(c => rounds(c)).map(c => c.id)).slice(0, 6); beep(700); render(); if (root.classList.contains('keys')) Nav.focus(app.querySelector('[data-a=start]:not(:disabled)') || Nav.now()); },
   start: () => { if (S.pick.length !== 6) return; const m = news; newBoard(); news = inM() ? m : []; go('board'); },
   ask: v => { const [c, i] = v.split(',').map(Number), b = S.board, t = b.turn, v_ = b.cats[c].qs[i].v, hit = b.mines?.[1 - t] === v; if (hit) { b.mines[1 - t] = null; b.score[t] -= v_; earn(1 - t, 'miner'); } delete b.snap; const p = b.prev; b.prev = null; const snap = JSON.stringify(b); b.prev = p; b.snap = snap; b.cur = { c, i, show: false }; mark(b.cats[c].id, b.cats[c].qs[i].i); clock(SECS.board); S.view = 'ask'; beep(440); hushTalk(); render(); scrollTo(0, 0); if (hit) boom(t, v_); },
   back: () => { const b = S.board, p = b.prev; S.board = { ...JSON.parse(b.snap), prev: p }; go('board'); },
@@ -525,13 +555,13 @@ const A = {
   stopboard: () => dialog(`<h2>تنهون اللوحة الحين؟</h2><p>الفائز هو صاحب النقاط الأعلى حاليًا.</p><div class="row">${btn('endboard', 'أنهِ اللوحة', '', 'sun')}${btn('shut', 'كمّل اللعب', '', 'thin')}</div>`),
   endboard: () => finish('board'),
 
-  hexnew: () => { shut(); const left = l => free(lk(l), LETTERS[l].length).length, ls = shuffle(freeLetters()).sort((a, b) => left(b) - left(a)).slice(0, 25); if (ls.length < 25) return dry('hex');
-    S.hex = { letters: shuffle(ls), own: Array(25).fill(null), turn: first(), score: [0, 0], used: [0, 0], fixing: null, q: {}, cur: null, show: false, m: inM() }; go('hex'); },
+  hexnew: () => { shut(); const n = l => left(lk(l), LETTERS[l].length), ls = shuffle(freeLetters()).sort((a, b) => n(b) - n(a)).slice(0, 25); if (ls.length < 25) return dry('hex');
+    S.hex = { letters: shuffle(ls), own: Array(25).fill(null), turn: first(), score: [0, 0], used: [0, 0], fixing: null, q: {}, cur: null, show: false, lvl: lvl(), m: inM() }; go('hex'); },
   letter: v => { const h = S.hex, i = +v; if (h.fixing !== null) { if (h.own[i] !== 1 - h.fixing) return toast('اختاروا خلية ملك المنافس'); h.score[h.own[i]]--; h.own[i] = null; h.used[h.fixing] = 1; h.fixing = null; beep(300, .2); return render(); }
     if (h.own[i] !== null) return;
     if (h.q[i] === undefined) { const all = freeLetters(), old = h.letters[i]; if (!all.length) { toast('خلصت أسئلة الحروف كلها'); return finish('hex'); }
       if (!all.includes(old)) { const other = all.filter(l => !h.letters.includes(l)); h.letters[i] = rnd(other.length ? other : all); toast(`خلصت أسئلة حرف ${old}، بدلناه بحرف ${h.letters[i]}`); }
-      const l = h.letters[i]; h.q[i] = rnd(free(lk(l), LETTERS[l].length)); mark(lk(l), h.q[i]); }
+      const l = h.letters[i]; h.q[i] = pickOne(lk(l), LETTERS[l].length, climb(Math.min(1, (h.own.filter(o => o !== null).length >> 1) / 6), hexLvl(h)), hexLvl(h)); mark(lk(l), h.q[i]); }
     h.cur = i; h.show = false; clock(SECS.hex); S.view = 'hexask'; render(); scrollTo(0, 0); },
   unlock: v => { const h = S.hex, t = +v; if (h.fixing === t) h.fixing = null; else { if (!h.own.includes(1 - t)) return toast('المنافس ما عنده خلايا للحين'); h.fixing = t; } render(); if (h.fixing !== null && root.classList.contains('keys')) Nav.focus(app.querySelector('.cell:not(.off)')); },
   hexshow: () => { S.hex.show = true; stop(); render(); },
@@ -539,7 +569,7 @@ const A = {
   hexgive: v => { const h = S.hex; delete h.q[h.cur]; h.show = false; const turn = h.turn, w = v === 'x' ? null : +v; if (v !== 'x') { const t = +v; h.own[h.cur] = t; h.score[t]++; good(); if (linked(h.own, t)) return finish('hex', t, true); } else bad(); h.turn = 1 - h.turn;
     if (!h.own.includes(null)) return finish('hex'); go('hex'); react(w, turn); },
 
-  listnew: () => { const f = shuffle(free('lists', LISTS.length)).slice(0, 3); if (!f.length) return dry('list'); mark('lists', f[0]); S.list = { order: f, n: 0, by: {}, turn: first(), first: first(), m: inM(), score: [0, 0], used: [0, 0], armed: null, shown: false }; go('list'); listClock(); },
+  listnew: () => { const f = []; for (const p of [0, .5, 1]) { const all = free('lists', LISTS.length, i => !f.includes(i)); if (all.length) f.push(nearest(all, gradeOf('lists'), climb(p))); } f.sort((a, b) => gradeOf('lists')(a) - gradeOf('lists')(b)); if (!f.length) return dry('list'); mark('lists', f[0]); S.list = { order: f, n: 0, by: {}, turn: first(), first: first(), m: inM(), score: [0, 0], used: [0, 0], armed: null, shown: false }; go('list'); listClock(); },
   shield: v => { const L = S.list; L.armed = L.armed === +v ? null : +v; render(); },
   pass: () => { S.list.quiet = 0; bad(); listPass(); },
   listshow: () => { S.list.shown = true; stop(); render(); },
@@ -576,7 +606,7 @@ const A = {
     clock(SECS.cover); render(); scrollTo(0, 0); if (!react(ok ? t : null, t, { v: p, plus: `+${p}`, mute: !ok })) toast(`+${p} لـفريق ${S.names[w]}`); },
 
   vaultnew: () => { if (stock.vault() < VAULT_MAX) return dry('vault'); S.vault = { code: [codeOf(), codeOf()], n: 0, turn: first(), score: [0, 0], cats: [], st: 'pick', m: inM() }; go('vault'); },
-  vaultask: v => { const x = S.vault, q = quiz(+v, x.cats); if (x.st !== 'pick') return; if (!q) return finish('vault'); Object.assign(x, { q, hard: v === '3', st: 'ask' }); hushTalk(); clock(SECS.vault); render(); scrollTo(0, 0); },
+  vaultask: v => { const x = S.vault, [a, b] = LEVELS[lvl()].g, q = quiz(v === '3' ? b : a + Math.round(Math.min(1, (x.n >> 1) / 6) * (b - a - 1)), x.cats); if (x.st !== 'pick') return; if (!q) return finish('vault'); Object.assign(x, { q, hard: v === '3', st: 'ask' }); hushTalk(); clock(SECS.vault); render(); scrollTo(0, 0); },
   vaultshow: () => { S.vault.st = 'show'; stop(); render(); },
   vaultok: v => { const x = S.vault, t = x.turn, ok = v === '1'; if (x.st !== 'show') return; x.score[t] = Math.max(0, Math.min(CODE, x.score[t] + (ok ? x.hard ? 2 : 1 : x.hard ? -1 : 0))); ok ? good() : bad();
     if (x.score[t] >= CODE) { x.st = 'open'; x.prize = rnd(PRIZES); render(); const n = news.length; react(t, t, { id: x.q.id, mute: true }); if (news.length === n) talk(t, 'vault'); return; }
@@ -584,7 +614,7 @@ const A = {
   vaultend: () => finish('vault', S.vault.turn),
 
   mazenew: () => { S.maze = { r: 0, turn: first(), score: [0, 0], st: 'ready', m: inM() }; go('maze'); },
-  mazego: () => { const x = S.maze; Object.assign(x, { g: newMaze(), at: IN, bumps: 0, got: 0, st: 'play' }); clock(SECS.maze, () => mazeDone(false)); hushTalk(); render(); scrollTo(0, 0); },
+  mazego: () => { const x = S.maze; Object.assign(x, { g: newMaze(LEVELS[lvl()].maze[x.r >> 1]), at: IN, bumps: 0, got: 0, st: 'play' }); clock(SECS.maze, () => mazeDone(false)); hushTalk(); render(); scrollTo(0, 0); },
   step: d => { const x = S.maze; if (S.view !== 'maze' || x?.st !== 'play' || over.innerHTML || !T.id) return; const [bit, by] = WAY[d], me = document.getElementById('me');
     if (!(x.g[x.at] & bit)) { x.bumps++; beep(120, .2, 'sawtooth', 0, .25); const s = app.querySelector('.maze'); s.classList.remove('hit'); void s.getBoundingClientRect(); s.classList.add('hit'); T.left = Math.max(0, T.left - 2); drawClock(); if (!T.left) mazeDone(false); return; }
     x.at += by; me.style.transform = mazeXY(x.at); beep(640, .05, 'sine', 0, .1); save(); if (x.at === OUT) mazeDone(true); },

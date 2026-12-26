@@ -33,7 +33,7 @@ const Nav = (() => {
   const watch = window.ResizeObserver ? new ResizeObserver(() => place(false)) : null; let seen = null;
   const focus = (e, glide = true) => { if (!e) return place(); if (watch && seen !== e) { if (seen) watch.unobserve(seen); watch.observe(seen = e); } e.focus({ preventScroll: true }); e.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (!over()?.innerHTML) mem[view] = key(e); hook.hint(e); place(glide); };
 
-  const START = { home: ['go|match', 'matchnew|'], board: [], hex: ['letter|12'], make: ['edit|n'], setup: [], act: ['actok|'], own: [], titles: [] };
+  const START = { home: ['go|match', 'matchnew|'], board: [], hex: ['letter|12'], make: ['edit|n'], setup: [], act: ['actok|'], own: [], titles: [], fib: ['lie|0'], rope: ['pull|0'], cover: ['tile|5'] };
   const byKey = k => k && all().find(b => key(b.e) === k)?.e;
   const first = () => { const l = all(), q = s => l.find(b => b.e.matches(s))?.e;
     if (over()?.innerHTML) return q('.first') || q('[data-a=shut]') || l[0]?.e;
@@ -48,7 +48,7 @@ const Nav = (() => {
   const after = v => { const inOver = !!over()?.innerHTML, same = v === view && inOver === wasOver, k = inOver ? same ? last : '' : v === view ? mem[v] : START[v] ? mem[v] : ''; view = v;
     const want = byKey(k) || (!inOver && k && START[v] && close(k)) || first(); wasOver = inOver; if (want) focus(want, same); else { document.activeElement?.blur?.(); place(); } last = key(want); };
 
-  const clear = () => { document.activeElement?.blur?.(); view = 'race'; wasOver = false; last = ''; place(false); };
+  const clear = v => { document.activeElement?.blur?.(); view = v; wasOver = false; last = ''; place(false); };
 
   /* عكس السهم يرجّعك لنفس الخانة اللي جيت منها */
   const peek = dir => { const cur = now(), list = all(); return back && back.dir === OPP[dir] && back.to === cur && list.some(b => b.e === back.from) ? back.from : next(cur, dir, list); };

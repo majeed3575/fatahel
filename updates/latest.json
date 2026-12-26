@@ -1,11 +1,11 @@
 {
- "version": 8,
+ "version": 9,
  "minApp": 2,
  "files": [
   {
    "name": "app.js",
-   "size": 108614,
-   "sha256": "d03c53ca6b810e9d00d8dd2cf03e71e3e83551301d3be58279738be9b5984b80"
+   "size": 114485,
+   "sha256": "77326007d27aab661b8157e92c7fdf3ba3d1a61b155acd8ef8735bc3169d584f"
   },
   {
    "name": "art.js",
@@ -19,8 +19,8 @@
   },
   {
    "name": "fun.js",
-   "size": 24701,
-   "sha256": "27dce06bea7225f358ef639df4cd9d864084e1b1ce2559f78ab3a1fb1b16e48d"
+   "size": 25796,
+   "sha256": "30344f15331ad755f9dcc7e9e72f95b0c33da7a240458aa452807e2f1ccfa11a"
   },
   {
    "name": "index.html",
@@ -39,23 +39,23 @@
   },
   {
    "name": "questions.js",
-   "size": 190654,
-   "sha256": "346b3930d1302538efb0f60b3435d12569970eb281d582cbf5880d325b3589ac"
+   "size": 212826,
+   "sha256": "bb8f2ed71d87f70c9ee98b3c7f71e29a938057c5e17908c87f93d3ab1496cf43"
   },
   {
    "name": "style.css",
-   "size": 24453,
-   "sha256": "dfd5ab16392b5b030889fbe6c0a36fcc1dd377e063c598dc22c1e04c2308199d"
+   "size": 25687,
+   "sha256": "0a60e5a436a7f1a04a5ff9c1e29f31f6299ad2a88cca4f16160685e55cf77acd"
   },
   {
    "name": "tv.css",
-   "size": 21698,
-   "sha256": "a12aba1ad52d696ed74f723b5c7f60c175335469b9d8573c52aa35dcb27a84d3"
+   "size": 22258,
+   "sha256": "9a298a3b6b6fb40e6fa12118c7dd84e06cf77c91c71bc54fc88a5b336d459bff"
   },
   {
    "name": "version.js",
    "size": 197,
-   "sha256": "80bfabd77a126d09ef165c3cfaabc5915d28f66bdbf95acbcb4ba12927d35df3"
+   "sha256": "c10dda595c1aa16334e0a4a9a36038bd9892320d2c16ed7ef79aa63ab7f1df0a"
   }
  ]
 }
